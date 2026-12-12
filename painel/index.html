@@ -185,6 +185,7 @@
   }
   const milhar = (n) => n == null ? '' : n >= 1000 ? (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : String(n);
   const linkSeguro = (u) => /^https:\/\/(www\.)?(instagram\.com|ig\.me)\//i.test(u || '') ? u : null;
+  const linkBiblioteca = (u) => /^https:\/\/www\.facebook\.com\/ads\/library\/\?[\w=&]+$/.test(u || '') ? u : null;
   const linkExterno = (u) => /^https?:\/\//i.test(u || '') ? u : null;
   function somaDias(iso, dias) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); }
   const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
@@ -265,6 +266,7 @@
     if (['dm', 'aguardando', 'aguardando2', 'respondeu', 'lead'].includes(col.id) && linkSeguro(c.abrir_dm))
       links.push(el('a', { href: c.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM'));
     if (linkSeguro(c.perfil)) links.push(el('a', { href: c.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Perfil'));
+    if (c.anuncia && linkBiblioteca(c.biblioteca_anuncios)) links.push(el('a', { href: c.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Anúncios'));
 
     const botoes = (RAPIDO[col.id] || []).filter(([, , soPronto]) => !soPronto || (p && p.pronto))
       .map(([texto, acao]) => el('button', { onclick: (e) => { e.stopPropagation(); mover([c.id], acao); } }, texto));
@@ -342,7 +344,8 @@
       el('div', { class: 'linha' },
         linkSeguro(p.perfil) ? el('a', { href: p.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir perfil') : null,
         linkSeguro(p.post_recente) ? el('a', { href: p.post_recente, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post') : null,
-        linkSeguro(p.abrir_dm) ? el('a', { href: p.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM') : null),
+        linkSeguro(p.abrir_dm) ? el('a', { href: p.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM') : null,
+        linkBiblioteca(p.biblioteca_anuncios) ? el('a', { href: p.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Ver anúncios na biblioteca') : null),
       el('div', { class: 'linha' }, nota),
       el('div', { class: 'linha' },
         el('button', { class: 'prim', onclick: async () => {
@@ -394,7 +397,7 @@
         id: i + 1, usuario: '@' + u, nome: u.replace(/[._]/g, ' '), perfil: 'https://instagram.com/' + u, abrir_dm: 'https://ig.me/m/' + u,
         post_recente: 'https://www.instagram.com/p/DEMO' + i + '/', segmento: u.startsWith('mentoria') ? 'mentor' : 'clinica',
         faixa: i % 3 ? 'B' : 'A', pontos: i % 3 ? 4 : 8, seguidores: 11000 + i * 6300, engajamento_pct: 0.8 + i / 10,
-        anuncia: i % 3 === 0, anuncio_leva_para_conversa: i % 6 === 0, anuncia_desde: '2026-09-01', link_bio: 'https://exemplo.com.br/' + u,
+        anuncia: i % 3 === 0, anuncio_leva_para_conversa: i % 6 === 0, biblioteca_anuncios: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&view_all_page_id=10570839519052' + i, anuncia_desde: '2026-09-01', link_bio: 'https://exemplo.com.br/' + u,
         bio: 'Atendimento humanizado. Agende pelo link.', etapa: etapas[i], dia: somaDias(hoje, -(i % 6)),
         na_etapa_desde: dm(somaDias(hoje, -(i % 6))) + ' 09:00', nota: i === 11 ? '12/12: quer saber preço da IA' : null, historico: [],
       }));
