@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Kanban Instagram</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --painel: #ffffff; --borda: #e2e5ea; --texto: #1d2330; --suave: #6b7280;
+    --azul: #2f6fed; --verde: #1f9d55; --ambar: #c27c0e; --vermelho: #d64545; --coluna: #eceef2;
+    --sombra: 0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14161b; --painel: #1d2027; --borda: #2c313b; --texto: #e6e8ec; --suave: #9aa1ad;
+            --coluna: #191c22; --azul: #5b8cff; --verde: #3cc47c; --ambar: #e0a23a; --vermelho: #f06b6b; --sombra: none; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--texto);
+         display: flex; flex-direction: column; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--borda); background: var(--painel); border-radius: 8px; padding: 6px 10px; }
+  button:hover { border-color: var(--azul); }
+  button.prim { background: var(--azul); border-color: var(--azul); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  a { color: var(--azul); text-decoration: none; }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 14px;
+           background: var(--painel); border-bottom: 1px solid var(--borda); }
+  header h1 { font-size: 16px; margin: 0 6px 0 0; }
+  .stat { color: var(--suave); white-space: nowrap; }
+  .stat b { color: var(--texto); }
+  .espaco { flex: 1; }
+  .grupo { display: flex; align-items: center; gap: 6px; }
+  .grupo input[type=number] { width: 56px; padding: 6px; border: 1px solid var(--borda); border-radius: 8px; background: var(--painel); }
+  label.chk { display: flex; align-items: center; gap: 6px; color: var(--suave); white-space: nowrap; }
+
+  #quadro { flex: 1; display: flex; gap: 12px; padding: 12px; overflow-x: auto; scroll-snap-type: x mandatory; align-items: flex-start; }
+  .coluna { flex: 0 0 280px; background: var(--coluna); border-radius: 12px; display: flex; flex-direction: column;
+            max-height: calc(100vh - 90px); scroll-snap-align: start; border: 2px solid transparent; }
+  .coluna.alvo { border-color: var(--azul); }
+  .coluna h2 { font-size: 13px; margin: 0; padding: 10px 12px 6px; display: flex; justify-content: space-between; align-items: baseline; }
+  .coluna h2 small { color: var(--suave); font-weight: 400; }
+  .coluna .dica { padding: 0 12px 8px; color: var(--suave); font-size: 12px; }
+  .cards { overflow-y: auto; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 8px; min-height: 40px; }
+  .vazio { color: var(--suave); font-size: 12px; text-align: center; padding: 14px 0; }
+
+  .card { background: var(--painel); border: 1px solid var(--borda); border-radius: 10px; padding: 10px; box-shadow: var(--sombra); cursor: grab; }
+  .card.esperando { opacity: .6; }
+  .card .topo { display: flex; align-items: center; gap: 6px; }
+  .card .usuario { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+  .card .nome { color: var(--suave); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .selo { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px; color: #fff; }
+  .selo.A { background: var(--verde); } .selo.B { background: var(--ambar); }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .tag { font-size: 11px; border: 1px solid var(--borda); border-radius: 6px; padding: 1px 6px; color: var(--suave); }
+  .tag.forte { color: var(--verde); border-color: var(--verde); }
+  .tag.hoje { color: #fff; background: var(--azul); border-color: var(--azul); }
+  .tag.atrasado { color: #fff; background: var(--vermelho); border-color: var(--vermelho); }
+  .card .nota { margin-top: 6px; font-size: 12px; color: var(--suave); white-space: pre-line; max-height: 3.2em; overflow: hidden; }
+  .acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .acoes a, .acoes button { font-size: 12px; padding: 4px 8px; border-radius: 6px; }
+  .acoes a { border: 1px solid var(--borda); }
+  .acoes select { font-size: 12px; padding: 3px 4px; border: 1px solid var(--borda); border-radius: 6px; background: var(--painel); margin-left: auto; max-width: 110px; }
+
+  #entrar { margin: auto; max-width: 420px; width: calc(100% - 32px); background: var(--painel); border: 1px solid var(--borda);
+            border-radius: 14px; padding: 22px; box-shadow: var(--sombra); }
+  #entrar h1 { font-size: 18px; margin: 0 0 6px; }
+  #entrar p { color: var(--suave); margin: 0 0 14px; }
+  #entrar input { width: 100%; padding: 10px; border: 1px solid var(--borda); border-radius: 8px; background: var(--bg); margin-bottom: 10px; }
+  .erro { color: var(--vermelho); min-height: 1.4em; }
+
+  #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--texto); color: var(--bg);
+           padding: 10px 14px; border-radius: 10px; max-width: min(92vw, 520px); display: none; z-index: 30; white-space: pre-line; }
+  #ficha { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; justify-content: center; z-index: 20; }
+  #ficha .caixa { background: var(--painel); width: min(560px, 100%); max-height: 88vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 18px; }
+  @media (min-width: 700px) { #ficha { align-items: center; } #ficha .caixa { border-radius: 16px; } }
+  #ficha h3 { margin: 0 0 2px; font-size: 17px; }
+  #ficha dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 12px 0; }
+  #ficha dt { color: var(--suave); } #ficha dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+  #ficha textarea { width: 100%; min-height: 70px; padding: 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--bg); }
+  #ficha .hist { font-size: 12px; color: var(--suave); }
+  #ficha .hist div { padding: 3px 0; border-bottom: 1px dashed var(--borda); }
+  .linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .oculto { display: none !important; }
+  @media (max-width: 640px) { .coluna { flex-basis: 86vw; } header h1 { width: 100%; } }
+</style>
+</head>
+<body>
+
+<div id="entrar" class="oculto">
+  <h1>Kanban Instagram</h1>
+  <p>Cole o token do painel. Ele fica guardado só neste navegador.</p>
+  <input id="token" type="password" placeholder="pc_..." autocomplete="off">
+  <div class="erro" id="erroEntrar"></div>
+  <button class="prim" id="btnEntrar">Entrar</button>
+</div>
+
+<header id="topo" class="oculto">
+  <h1>Kanban Instagram</h1>
+  <span class="stat">Estoque: <b id="stA">0</b> A · <b id="stB">0</b> B</span>
+  <span class="stat">Curtir hoje: <b id="stCurtir">0</b> de <b id="stMeta">0</b></span>
+  <span class="espaco"></span>
+  <div class="grupo">
+    <input type="number" id="qtdPuxar" min="1" max="40" value="5" aria-label="Quantidade para puxar">
+    <button id="btnPuxar" title="Move os melhores do estoque para Curtir">Puxar</button>
+  </div>
+  <label class="chk"><input type="checkbox" id="soHoje" checked> Só o que é para hoje</label>
+  <label class="chk"><input type="checkbox" id="verArquivo"> Arquivo</label>
+  <button id="btnAtualizar">Atualizar</button>
+  <button id="btnSair" title="Esquecer o token neste navegador">Sair</button>
+</header>
+
+<main id="quadro" class="oculto"></main>
+
+<div id="ficha" role="dialog" aria-modal="true"><div class="caixa" id="fichaCaixa"></div></div>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+  const SUPABASE_URL = 'https://vpoclielzptbenrsduzp.supabase.co';
+  const CHAVE_PUBLICA = 'sb_publishable_HREm5JZjTgTWzrOp9jfaKQ_abMFKzdS';
+  const DEMO = new URLSearchParams(location.search).has('demo');
+  const CHAVE_TOKEN = 'kanban_instagram_token';
+
+  const COLUNAS = [
+    { id: 'encontrado', titulo: 'Estoque', dica: 'Os melhores perfis, à espera de serem puxados.' },
+    { id: 'curtir', titulo: 'Curtir', dica: 'Curta o post recente.' },
+    { id: 'comentar', titulo: 'Comentar', dica: 'Um dia depois de curtir.', prazo: 'dias_comentar' },
+    { id: 'dm', titulo: 'Enviar DM', dica: 'Um dia depois de comentar.', prazo: 'dias_dm' },
+    { id: 'aguardando', titulo: 'DM enviada', dica: 'A 2ª mensagem aparece depois de alguns dias.', prazo: 'dias_segunda' },
+    { id: 'aguardando2', titulo: '2ª enviada', dica: 'Sem resposta, encerra sozinho.' },
+    { id: 'respondeu', titulo: 'Respondeu' },
+    { id: 'lead', titulo: 'Lead' },
+    { id: 'reuniao', titulo: 'Reunião' },
+    { id: 'proposta', titulo: 'Proposta' },
+    { id: 'fechado', titulo: 'Fechado' },
+    { id: 'perdido', titulo: 'Perdido', arquivo: true },
+    { id: 'encerrado', titulo: 'Encerrado', arquivo: true },
+    { id: 'descartado', titulo: 'Descartado', arquivo: true },
+  ];
+  // botão rápido de cada coluna: [texto, ação no banco]
+  const RAPIDO = {
+    curtir: [['Curti', 'curti']],
+    comentar: [['Comentei', 'comentei']],
+    dm: [['Enviei DM', 'enviei_dm']],
+    aguardando: [['Enviei 2ª', 'enviei_segunda', true], ['Respondeu', 'respondeu']],
+    aguardando2: [['Respondeu', 'respondeu']],
+    respondeu: [['Virou lead', 'lead']],
+    lead: [['Reunião', 'reuniao']],
+    reuniao: [['Proposta', 'proposta']],
+    proposta: [['Fechou', 'fechado'], ['Perdido', 'perdido']],
+    encerrado: [['Respondeu', 'respondeu']],
+  };
+
+  const $ = (id) => document.getElementById(id);
+  let dados = null, ocupado = false;
+
+  // ---------- acesso ao banco ----------
+  async function chamar(comando, args = {}) {
+    if (DEMO) return demo(comando, args);
+    const token = localStorage.getItem(CHAVE_TOKEN) || '';
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/pc', {
+      method: 'POST',
+      headers: { apikey: CHAVE_PUBLICA, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: token, p_comando: comando, p_args: args }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.message || ('erro ' + r.status));
+    if (j && j.erro) throw new Error(j.erro);
+    return j;
+  }
+
+  // ---------- texto e números ----------
+  function el(tag, attrs = {}, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+    }
+    for (const f of filhos.flat()) if (f !== null && f !== undefined && f !== false) e.append(f instanceof Node ? f : String(f));
+    return e;
+  }
+  const milhar = (n) => n == null ? '' : n >= 1000 ? (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : String(n);
+  const linkSeguro = (u) => /^https:\/\/(www\.)?(instagram\.com|ig\.me)\//i.test(u || '') ? u : null;
+  const linkExterno = (u) => /^https?:\/\//i.test(u || '') ? u : null;
+  function somaDias(iso, dias) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); }
+  const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+
+  function prazo(card, coluna) {
+    if (!coluna.prazo || !dados) return null;
+    const dias = Number((dados.config || {})[coluna.prazo] ?? 1);
+    const libera = somaDias(card.dia, dias);
+    if (libera > dados.hoje) return { pronto: false, texto: 'a partir de ' + dm(libera) };
+    const atraso = Math.round((new Date(dados.hoje) - new Date(libera)) / 864e5);
+    return { pronto: true, texto: atraso >= 2 ? `há ${atraso} dias` : 'hoje', atrasado: atraso >= 2 };
+  }
+
+  function aviso(msg, ms = 3500) {
+    const t = $('toast'); t.textContent = msg; t.style.display = 'block';
+    clearTimeout(aviso.t); aviso.t = setTimeout(() => { t.style.display = 'none'; }, ms);
+  }
+
+  // ---------- quadro ----------
+  async function carregar() {
+    try {
+      dados = await chamar('painel');
+    } catch (e) {
+      if (/token/i.test(e.message)) return sair(e.message);
+      return aviso('Não consegui carregar: ' + e.message, 6000);
+    }
+    desenhar();
+  }
+
+  function desenhar() {
+    const cfg = dados.config || {}, cards = dados.cards || {};
+    $('stA').textContent = (dados.faixas_no_estoque || {}).A || 0;
+    $('stB').textContent = (dados.faixas_no_estoque || {}).B || 0;
+    const curtir = (dados.colunas || {}).curtir || 0, meta = Number(cfg.meta_diaria || 15);
+    $('stCurtir').textContent = curtir; $('stMeta').textContent = meta;
+    $('qtdPuxar').value = Math.max(1, Math.min(40, meta - curtir > 0 ? meta - curtir : 5));
+    const soHoje = $('soHoje').checked, arquivo = $('verArquivo').checked;
+    const quadro = $('quadro'), rolagem = quadro.scrollLeft;
+    quadro.replaceChildren();
+    for (const col of COLUNAS) {
+      if (col.arquivo && !arquivo) continue;
+      let lista = cards[col.id] || [];
+      const total = (dados.colunas || {})[col.id] || 0;
+      let escondidos = 0;
+      if (soHoje && col.prazo) {
+        const prontos = lista.filter((c) => (prazo(c, col) || {}).pronto || col.id === 'aguardando');
+        if (col.id !== 'aguardando') { escondidos = lista.length - prontos.length; lista = prontos; }
+      }
+      const caixa = el('div', { class: 'cards' }, lista.length ? lista.map((c) => cartao(c, col)) : el('div', { class: 'vazio' }, 'Nada aqui'));
+      if (escondidos) caixa.append(el('div', { class: 'vazio' }, `+ ${escondidos} para os próximos dias`));
+      const coluna = el('section', { class: 'coluna', 'data-col': col.id },
+        el('h2', {}, col.titulo, el('small', {}, total > lista.length + escondidos ? `${lista.length} de ${total}` : String(total))),
+        col.dica ? el('div', { class: 'dica' }, col.dica) : null, caixa);
+      coluna.addEventListener('dragover', (e) => { e.preventDefault(); coluna.classList.add('alvo'); });
+      coluna.addEventListener('dragleave', () => coluna.classList.remove('alvo'));
+      coluna.addEventListener('drop', (e) => {
+        e.preventDefault(); coluna.classList.remove('alvo');
+        const id = e.dataTransfer.getData('text/plain'), de = e.dataTransfer.getData('application/x-coluna');
+        if (id && de !== col.id) mover([id], col.id);
+      });
+      quadro.append(coluna);
+    }
+    quadro.scrollLeft = rolagem;
+  }
+
+  function cartao(c, col) {
+    const p = prazo(c, col);
+    const tags = [];
+    if (c.segmento === 'mentor') tags.push(el('span', { class: 'tag' }, 'mentor'));
+    if (c.seguidores != null) tags.push(el('span', { class: 'tag' }, milhar(c.seguidores) + ' seguidores'));
+    if (c.anuncia) tags.push(el('span', { class: 'tag forte' }, c.anuncio_leva_para_conversa ? 'anuncia → conversa' : 'anuncia'));
+    if (p) tags.push(el('span', { class: 'tag' + (p.pronto ? (p.atrasado ? ' atrasado' : ' hoje') : '') }, p.texto));
+    else if (c.na_etapa_desde && !['encontrado'].includes(col.id)) tags.push(el('span', { class: 'tag' }, 'desde ' + c.na_etapa_desde.slice(0, 5)));
+
+    const links = [];
+    const post = linkSeguro(c.post_recente) || linkSeguro(c.perfil);
+    if (['curtir', 'comentar'].includes(col.id) && post) links.push(el('a', { href: post, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post'));
+    if (['dm', 'aguardando', 'aguardando2', 'respondeu', 'lead'].includes(col.id) && linkSeguro(c.abrir_dm))
+      links.push(el('a', { href: c.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM'));
+    if (linkSeguro(c.perfil)) links.push(el('a', { href: c.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Perfil'));
+
+    const botoes = (RAPIDO[col.id] || []).filter(([, , soPronto]) => !soPronto || (p && p.pronto))
+      .map(([texto, acao]) => el('button', { onclick: (e) => { e.stopPropagation(); mover([c.id], acao); } }, texto));
+    if (col.id === 'encontrado') botoes.push(el('button', { onclick: (e) => { e.stopPropagation(); mover([c.id], 'curtir'); } }, 'Puxar'));
+
+    const sel = el('select', { 'aria-label': 'Mover para', onclick: (e) => e.stopPropagation(),
+      onchange: (e) => { if (e.target.value) mover([c.id], e.target.value); } },
+      el('option', { value: '' }, 'Mover…'),
+      COLUNAS.filter((x) => x.id !== col.id).map((x) => el('option', { value: x.id }, x.titulo)));
+
+    const card = el('article', { class: 'card', draggable: 'true', 'data-id': c.id, tabindex: '0' },
+      el('div', { class: 'topo' }, el('span', { class: 'usuario' }, c.usuario), c.faixa ? el('span', { class: 'selo ' + c.faixa }, c.faixa) : null),
+      c.nome ? el('div', { class: 'nome' }, c.nome) : null,
+      el('div', { class: 'tags' }, tags),
+      c.nota ? el('div', { class: 'nota' }, c.nota) : null,
+      el('div', { class: 'acoes' }, links, botoes, sel));
+    card.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/plain', String(c.id)); e.dataTransfer.setData('application/x-coluna', col.id); card.classList.add('esperando');
+    });
+    card.addEventListener('dragend', () => card.classList.remove('esperando'));
+    card.addEventListener('click', (e) => { if (!e.target.closest('a,button,select')) abrirFicha(c.id); });
+    card.addEventListener('keydown', (e) => { if (e.key === 'Enter') abrirFicha(c.id); });
+    return card;
+  }
+
+  async function mover(ids, acao, nota) {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      const r = await chamar('perfil-mover', { acao, perfis: ids.map(String), ...(nota ? { nota } : {}) });
+      const ign = r.ignorados || [];
+      if (ign.length) aviso('Não movido: ' + ign.map((i) => `${i.perfil} (${i.motivo})`).join('\n'), 6000);
+      else if (acao !== 'nota') aviso('Feito');
+      await carregar();
+    } catch (e) {
+      aviso('Erro: ' + e.message, 6000);
+    } finally { ocupado = false; }
+  }
+
+  async function puxar() {
+    const n = Number($('qtdPuxar').value);
+    if (!(n >= 1 && n <= 40)) return aviso('Escolha de 1 a 40');
+    $('btnPuxar').disabled = true;
+    try {
+      const r = await chamar('puxar', { quantidade: n });
+      aviso(r.puxados ? `${r.puxados} perfis foram para Curtir` : 'O estoque está vazio');
+      await carregar();
+    } catch (e) { aviso('Erro: ' + e.message, 6000); } finally { $('btnPuxar').disabled = false; }
+  }
+
+  // ---------- ficha ----------
+  async function abrirFicha(id) {
+    const caixa = $('fichaCaixa');
+    caixa.replaceChildren(el('div', { class: 'vazio' }, 'Carregando…'));
+    $('ficha').style.display = 'flex';
+    let p;
+    try { p = ((await chamar('perfil', { perfil: String(id) })).perfis || [])[0]; } catch (e) { p = null; }
+    if (!p) { caixa.replaceChildren(el('div', { class: 'erro' }, 'Não encontrei este perfil.'), el('button', { onclick: fecharFicha }, 'Fechar')); return; }
+    const linha = (rot, val) => val === undefined || val === null || val === '' ? [] : [el('dt', {}, rot), el('dd', {}, val)];
+    const bio = linkExterno(p.link_bio);
+    const nota = el('textarea', { placeholder: 'Ex.: respondeu pedindo preço da IA' });
+    caixa.replaceChildren(
+      el('h3', {}, p.usuario, ' ', p.faixa ? el('span', { class: 'selo ' + p.faixa }, p.faixa) : null),
+      el('div', { class: 'nome' }, p.nome || ''),
+      el('dl', {},
+        linha('Etapa', (COLUNAS.find((x) => x.id === p.etapa) || {}).titulo || p.etapa),
+        linha('Pontos', p.pontos),
+        linha('Segmento', p.segmento),
+        linha('Seguidores', p.seguidores != null ? p.seguidores.toLocaleString('pt-BR') : null),
+        linha('Engajamento', p.engajamento_pct != null ? Number(p.engajamento_pct).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' : null),
+        linha('Anúncio', p.anuncia ? ('ativo' + (p.anuncia_desde ? ' desde ' + p.anuncia_desde.split('-').reverse().join('/') : '') + (p.anuncio_leva_para_conversa ? ', leva para conversa' : '')) : (p.anuncia === false ? 'não encontrado' : null)),
+        linha('Bio', p.bio),
+        linha('Link da bio', bio ? el('a', { href: bio, target: '_blank', rel: 'noopener noreferrer nofollow' }, bio.replace(/^https?:\/\//, '').slice(0, 60)) : null),
+        linha('Notas', p.nota)),
+      el('div', { class: 'linha' },
+        linkSeguro(p.perfil) ? el('a', { href: p.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir perfil') : null,
+        linkSeguro(p.post_recente) ? el('a', { href: p.post_recente, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post') : null,
+        linkSeguro(p.abrir_dm) ? el('a', { href: p.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM') : null),
+      el('div', { class: 'linha' }, nota),
+      el('div', { class: 'linha' },
+        el('button', { class: 'prim', onclick: async () => {
+          const t = nota.value.trim(); if (!t) return aviso('Escreva a nota');
+          await mover([p.id], 'nota', t); abrirFicha(p.id);
+        } }, 'Salvar nota'),
+        el('button', { onclick: fecharFicha }, 'Fechar')),
+      el('h4', {}, 'Histórico'),
+      el('div', { class: 'hist' }, (p.historico || []).map((h) =>
+        el('div', {}, `${h.quando} · ${(COLUNAS.find((x) => x.id === h.de) || {}).titulo || h.de || '—'} → ${(COLUNAS.find((x) => x.id === h.para) || {}).titulo || h.para}${h.nota ? ' · ' + h.nota : ''}`))));
+  }
+  function fecharFicha() { $('ficha').style.display = 'none'; }
+  $('ficha').addEventListener('click', (e) => { if (e.target.id === 'ficha') fecharFicha(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharFicha(); });
+
+  // ---------- entrar e sair ----------
+  function mostrar(logado) {
+    $('entrar').classList.toggle('oculto', logado);
+    $('topo').classList.toggle('oculto', !logado);
+    $('quadro').classList.toggle('oculto', !logado);
+  }
+  function sair(msg) {
+    localStorage.removeItem(CHAVE_TOKEN); mostrar(false);
+    $('erroEntrar').textContent = typeof msg === 'string' ? msg : '';
+  }
+  $('btnEntrar').addEventListener('click', async () => {
+    const t = $('token').value.trim();
+    if (!/^pc_[0-9a-f]{20,}$/i.test(t)) { $('erroEntrar').textContent = 'O token começa com pc_'; return; }
+    localStorage.setItem(CHAVE_TOKEN, t); $('token').value = ''; $('erroEntrar').textContent = '';
+    mostrar(true); carregar();
+  });
+  $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnEntrar').click(); });
+  $('btnSair').addEventListener('click', () => sair());
+  $('btnAtualizar').addEventListener('click', carregar);
+  $('btnPuxar').addEventListener('click', puxar);
+  $('soHoje').addEventListener('change', () => dados && desenhar());
+  $('verArquivo').addEventListener('change', () => dados && desenhar());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && localStorage.getItem(CHAVE_TOKEN) && !DEMO) carregar(); });
+
+  // ---------- modo demonstração (?demo) ----------
+  let base = null;
+  function demo(comando, args) {
+    const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    if (!base) {
+      const nomes = ['dra.anaodonto', 'clinicasorrisobh', 'dermato.julia', 'esteticabella', 'dr.pedroimplantes', 'fisio.movimento',
+        'nutri.carla', 'harmoniza.lu', 'odontofamilia', 'mentoria.dentistas', 'dra.bia.derma', 'clinica.lumiere', 'orto.sorria', 'dr.lucas.plastica'];
+      const etapas = ['encontrado', 'encontrado', 'encontrado', 'encontrado', 'curtir', 'curtir', 'comentar', 'comentar', 'dm', 'aguardando', 'aguardando', 'respondeu', 'lead', 'aguardando2'];
+      base = nomes.map((u, i) => ({
+        id: i + 1, usuario: '@' + u, nome: u.replace(/[._]/g, ' '), perfil: 'https://instagram.com/' + u, abrir_dm: 'https://ig.me/m/' + u,
+        post_recente: 'https://www.instagram.com/p/DEMO' + i + '/', segmento: u.startsWith('mentoria') ? 'mentor' : 'clinica',
+        faixa: i % 3 ? 'B' : 'A', pontos: i % 3 ? 4 : 8, seguidores: 11000 + i * 6300, engajamento_pct: 0.8 + i / 10,
+        anuncia: i % 3 === 0, anuncio_leva_para_conversa: i % 6 === 0, anuncia_desde: '2026-09-01', link_bio: 'https://exemplo.com.br/' + u,
+        bio: 'Atendimento humanizado. Agende pelo link.', etapa: etapas[i], dia: somaDias(hoje, -(i % 6)),
+        na_etapa_desde: dm(somaDias(hoje, -(i % 6))) + ' 09:00', nota: i === 11 ? '12/12: quer saber preço da IA' : null, historico: [],
+      }));
+    }
+    const porEtapa = {};
+    for (const c of base) (porEtapa[c.etapa] = porEtapa[c.etapa] || []).push(c);
+    if (comando === 'painel') {
+      const colunas = {}; for (const [k, v] of Object.entries(porEtapa)) colunas[k] = v.length;
+      const est = porEtapa.encontrado || [];
+      return { config: { dias_comentar: 1, dias_dm: 1, dias_segunda: 4, dias_encerrar: 5, meta_diaria: 15 }, hoje, colunas,
+        faixas_no_estoque: { A: est.filter((c) => c.faixa === 'A').length, B: est.filter((c) => c.faixa === 'B').length }, cards: structuredClone(porEtapa) };
+    }
+    if (comando === 'perfil') return { perfis: [structuredClone(base.find((c) => String(c.id) === args.perfil))] };
+    if (comando === 'puxar') {
+      const est = (porEtapa.encontrado || []).slice(0, args.quantidade);
+      est.forEach((c) => { c.historico.unshift({ quando: dm(hoje) + ' 10:00', de: c.etapa, para: 'curtir' }); c.etapa = 'curtir'; c.dia = hoje; });
+      return { ok: true, puxados: est.length };
+    }
+    if (comando === 'perfil-mover') {
+      const mapa = { curti: 'comentar', comentei: 'dm', enviei_dm: 'aguardando', enviei_segunda: 'aguardando2' };
+      const movidos = [], ignorados = [];
+      for (const id of args.perfis) {
+        const c = base.find((x) => String(x.id) === id);
+        if (args.acao === 'nota') { c.nota = (c.nota ? c.nota + '\n' : '') + dm(hoje) + ': ' + args.nota; movidos.push(c.id); continue; }
+        const para = mapa[args.acao] || args.acao;
+        if (c.etapa === para) { ignorados.push({ perfil: id, motivo: 'já está em ' + para }); continue; }
+        c.historico.unshift({ quando: dm(hoje) + ' 10:00', de: c.etapa, para }); c.etapa = para; c.dia = hoje; movidos.push(c.id);
+      }
+      return { ok: true, movidos, ignorados };
+    }
+    throw new Error('comando de demonstração desconhecido');
+  }
+
+  if (DEMO) { document.title += ' (demonstração)'; mostrar(true); carregar(); }
+  else if (localStorage.getItem(CHAVE_TOKEN)) { mostrar(true); carregar(); }
+  else mostrar(false);
+})();
+</script>
+</body>
+</html>
