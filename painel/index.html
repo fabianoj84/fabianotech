@@ -84,6 +84,12 @@
   #ficha .hist { font-size: 12px; color: var(--suave); }
   #ficha .hist div { padding: 3px 0; border-bottom: 1px dashed var(--borda); }
   .linha { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .card.alerta { border-color: var(--vermelho); box-shadow: 0 0 0 1px var(--vermelho); }
+  .bandeira { font-size: 15px; line-height: 1; }
+  .tentativas { color: var(--azul); letter-spacing: 1px; font-size: 12px; }
+  .alertaBtn { background: var(--vermelho); border-color: var(--vermelho); color: #fff; font-weight: 600; }
+  #filtroPais { padding: 6px; border: 1px solid var(--borda); border-radius: 8px; background: var(--painel); }
+  .acoes button.prim { background: var(--azul); border-color: var(--azul); color: #fff; }
   .oculto { display: none !important; }
   @media (max-width: 640px) { .coluna { flex-basis: 86vw; } header h1 { width: 100%; } }
 </style>
@@ -100,14 +106,15 @@
 
 <header id="topo" class="oculto">
   <h1>Kanban Instagram</h1>
-  <span class="stat">Estoque: <b id="stA">0</b> A · <b id="stB">0</b> B</span>
-  <span class="stat">Curtir hoje: <b id="stCurtir">0</b> de <b id="stMeta">0</b></span>
+  <span id="stEstoque" class="grupo"></span>
+  <button id="stAtraso" class="alertaBtn oculto" title="Mostrar só as DMs sem resposta"></button>
   <span class="espaco"></span>
-  <div class="grupo">
-    <input type="number" id="qtdPuxar" min="1" max="40" value="5" aria-label="Quantidade para puxar">
-    <button id="btnPuxar" title="Move os melhores do estoque para Curtir">Puxar</button>
-  </div>
-  <label class="chk"><input type="checkbox" id="soHoje" checked> Só o que é para hoje</label>
+  <select id="filtroPais" aria-label="País">
+    <option value="todos">Todos os países</option>
+    <option value="US">🇺🇸 EUA</option>
+    <option value="BR">🇧🇷 Brasil</option>
+  </select>
+  <label class="chk"><input type="checkbox" id="soAtraso"> Só sem resposta</label>
   <label class="chk"><input type="checkbox" id="verArquivo"> Arquivo</label>
   <button id="btnAtualizar">Atualizar</button>
   <button id="btnSair" title="Esquecer o token neste navegador">Sair</button>
@@ -126,34 +133,26 @@
   const CHAVE_TOKEN = 'kanban_instagram_token';
 
   const COLUNAS = [
-    { id: 'encontrado', titulo: 'Estoque', dica: 'Os melhores perfis, à espera de serem puxados.' },
-    { id: 'curtir', titulo: 'Curtir', dica: 'Curta o post recente.' },
-    { id: 'comentar', titulo: 'Comentar', dica: 'Um dia depois de curtir.', prazo: 'dias_comentar' },
-    { id: 'dm', titulo: 'Enviar DM', dica: 'Um dia depois de comentar.', prazo: 'dias_dm' },
-    { id: 'aguardando', titulo: 'DM enviada', dica: 'A 2ª mensagem aparece depois de alguns dias.', prazo: 'dias_segunda' },
-    { id: 'aguardando2', titulo: '2ª enviada', dica: 'Sem resposta, encerra sozinho.' },
-    { id: 'respondeu', titulo: 'Respondeu' },
-    { id: 'lead', titulo: 'Lead' },
-    { id: 'reuniao', titulo: 'Reunião' },
-    { id: 'proposta', titulo: 'Proposta' },
+    { id: 'encontrado', titulo: 'Estoque', dica: 'Escolha quem vai para a abordagem ou descarte.' },
+    { id: 'abordar', titulo: 'Abordar', dica: 'Curta, comente e mande a DM. Depois toque em "Enviei DM".' },
+    { id: 'dm_enviada', titulo: 'DM enviada', dica: 'Alerta 2 dias após cada contato sem resposta. Até 3 tentativas.' },
+    { id: 'oportunidade', titulo: 'Oportunidade' },
+    { id: 'proposta', titulo: 'Proposta (reunião)' },
     { id: 'fechado', titulo: 'Fechado' },
     { id: 'perdido', titulo: 'Perdido', arquivo: true },
-    { id: 'encerrado', titulo: 'Encerrado', arquivo: true },
     { id: 'descartado', titulo: 'Descartado', arquivo: true },
   ];
-  // botão rápido de cada coluna: [texto, ação no banco]
+  // botões rápidos de cada coluna: [texto, ação no banco, classe]
   const RAPIDO = {
-    curtir: [['Curti', 'curti']],
-    comentar: [['Comentei', 'comentei']],
-    dm: [['Enviei DM', 'enviei_dm']],
-    aguardando: [['Enviei 2ª', 'enviei_segunda', true], ['Respondeu', 'respondeu']],
-    aguardando2: [['Respondeu', 'respondeu']],
-    respondeu: [['Virou lead', 'lead']],
-    lead: [['Reunião', 'reuniao']],
-    reuniao: [['Proposta', 'proposta']],
-    proposta: [['Fechou', 'fechado'], ['Perdido', 'perdido']],
-    encerrado: [['Respondeu', 'respondeu']],
+    encontrado: [['Abordar', 'abordar', 'prim'], ['Descartar', 'descartado']],
+    abordar: [['Enviei DM', 'enviei_dm', 'prim']],
+    dm_enviada: [['Enviei follow-up', 'followup'], ['Oportunidade', 'oportunidade', 'prim'], ['Perdido', 'perdido']],
+    oportunidade: [['Proposta', 'proposta', 'prim'], ['Perdido', 'perdido']],
+    proposta: [['Fechou', 'fechado', 'prim'], ['Perdido', 'perdido']],
+    perdido: [['Voltou a falar', 'oportunidade']],
   };
+  const BANDEIRA = { US: '🇺🇸', BR: '🇧🇷' };
+  const NOME_PAIS = { US: 'EUA', BR: 'Brasil' };
 
   const $ = (id) => document.getElementById(id);
   let dados = null, ocupado = false;
@@ -187,17 +186,8 @@
   const linkSeguro = (u) => /^https:\/\/(www\.)?(instagram\.com|ig\.me)\//i.test(u || '') ? u : null;
   const linkBiblioteca = (u) => /^https:\/\/www\.facebook\.com\/ads\/library\/\?[\w=&]+$/.test(u || '') ? u : null;
   const linkExterno = (u) => /^https?:\/\//i.test(u || '') ? u : null;
-  function somaDias(iso, dias) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); }
-  const dm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
-
-  function prazo(card, coluna) {
-    if (!coluna.prazo || !dados) return null;
-    const dias = Number((dados.config || {})[coluna.prazo] ?? 1);
-    const libera = somaDias(card.dia, dias);
-    if (libera > dados.hoje) return { pronto: false, texto: 'a partir de ' + dm(libera) };
-    const atraso = Math.round((new Date(dados.hoje) - new Date(libera)) / 864e5);
-    return { pronto: true, texto: atraso >= 2 ? `há ${atraso} dias` : 'hoje', atrasado: atraso >= 2 };
-  }
+  const tituloDe = (id) => (COLUNAS.find((x) => x.id === id) || {}).titulo || id || '—';
+  const ordinal = (n) => n + 'ª';
 
   function aviso(msg, ms = 3500) {
     const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -216,28 +206,30 @@
   }
 
   function desenhar() {
-    const cfg = dados.config || {}, cards = dados.cards || {};
-    $('stA').textContent = (dados.faixas_no_estoque || {}).A || 0;
-    $('stB').textContent = (dados.faixas_no_estoque || {}).B || 0;
-    const curtir = (dados.colunas || {}).curtir || 0, meta = Number(cfg.meta_diaria || 15);
-    $('stCurtir').textContent = curtir; $('stMeta').textContent = meta;
-    $('qtdPuxar').value = Math.max(1, Math.min(40, meta - curtir > 0 ? meta - curtir : 5));
-    const soHoje = $('soHoje').checked, arquivo = $('verArquivo').checked;
+    const cards = dados.cards || {}, est = dados.estoque_por_pais || {};
+    const filtro = $('filtroPais').value;
+    localStorage.setItem('kanban_filtro_pais', filtro);
+    const ativos = ((dados.paises || {}).ativos || []).map((p) => NOME_PAIS[p] || p).join(' e ');
+    $('stEstoque').replaceChildren(...['US', 'BR'].filter((p) => est[p]).map((p) =>
+      el('span', { class: 'stat' }, BANDEIRA[p] + ' ', el('b', {}, (est[p].A || 0)), ' A · ', el('b', {}, (est[p].B || 0)), ' B ')),
+      el('span', { class: 'stat' }, 'Buscando: ', el('b', {}, ativos || '—')));
+    const atrasados = (cards.dm_enviada || []).filter((c) => c.alerta && (filtro === 'todos' || c.pais === filtro)).length;
+    $('stAtraso').textContent = atrasados ? `${atrasados} sem resposta` : '';
+    $('stAtraso').classList.toggle('oculto', !atrasados);
+    const soAtraso = $('soAtraso').checked, arquivo = $('verArquivo').checked;
     const quadro = $('quadro'), rolagem = quadro.scrollLeft;
     quadro.replaceChildren();
     for (const col of COLUNAS) {
       if (col.arquivo && !arquivo) continue;
-      let lista = cards[col.id] || [];
-      const total = (dados.colunas || {})[col.id] || 0;
-      let escondidos = 0;
-      if (soHoje && col.prazo) {
-        const prontos = lista.filter((c) => (prazo(c, col) || {}).pronto || col.id === 'aguardando');
-        if (col.id !== 'aguardando') { escondidos = lista.length - prontos.length; lista = prontos; }
+      let lista = (cards[col.id] || []).filter((c) => filtro === 'todos' || c.pais === filtro);
+      if (col.id === 'dm_enviada') {
+        lista = lista.slice().sort((a, b) => (b.alerta ? 1 : 0) - (a.alerta ? 1 : 0) || (b.dias_sem_resposta || 0) - (a.dias_sem_resposta || 0));
+        if (soAtraso) lista = lista.filter((c) => c.alerta);
       }
+      const total = filtro === 'todos' ? ((dados.colunas || {})[col.id] || 0) : lista.length;
       const caixa = el('div', { class: 'cards' }, lista.length ? lista.map((c) => cartao(c, col)) : el('div', { class: 'vazio' }, 'Nada aqui'));
-      if (escondidos) caixa.append(el('div', { class: 'vazio' }, `+ ${escondidos} para os próximos dias`));
       const coluna = el('section', { class: 'coluna', 'data-col': col.id },
-        el('h2', {}, col.titulo, el('small', {}, total > lista.length + escondidos ? `${lista.length} de ${total}` : String(total))),
+        el('h2', {}, col.titulo, el('small', {}, total > lista.length ? `${lista.length} de ${total}` : String(lista.length))),
         col.dica ? el('div', { class: 'dica' }, col.dica) : null, caixa);
       coluna.addEventListener('dragover', (e) => { e.preventDefault(); coluna.classList.add('alvo'); });
       coluna.addEventListener('dragleave', () => coluna.classList.remove('alvo'));
@@ -251,34 +243,44 @@
     quadro.scrollLeft = rolagem;
   }
 
+  function bolinhas(c) {
+    const max = c.max_tentativas || 3, n = c.tentativas || 0;
+    return el('span', { class: 'tentativas', title: `${n} de ${max} tentativas` }, '●'.repeat(n) + '○'.repeat(Math.max(0, max - n)));
+  }
+
   function cartao(c, col) {
-    const p = prazo(c, col);
     const tags = [];
     if (c.segmento === 'mentor') tags.push(el('span', { class: 'tag' }, 'mentor'));
     if (c.seguidores != null) tags.push(el('span', { class: 'tag' }, milhar(c.seguidores) + ' seguidores'));
     if (c.anuncia) tags.push(el('span', { class: 'tag forte' }, c.anuncio_leva_para_conversa ? 'anuncia → conversa' : 'anuncia'));
-    if (p) tags.push(el('span', { class: 'tag' + (p.pronto ? (p.atrasado ? ' atrasado' : ' hoje') : '') }, p.texto));
-    else if (c.na_etapa_desde && !['encontrado'].includes(col.id)) tags.push(el('span', { class: 'tag' }, 'desde ' + c.na_etapa_desde.slice(0, 5)));
+    if (col.id === 'dm_enviada') {
+      const d = c.dias_sem_resposta || 0;
+      tags.push(el('span', { class: 'tag' + (c.alerta ? ' atrasado' : '') },
+        `${ordinal(c.tentativas || 1)} tentativa em ${c.ultimo_contato || '—'}` + (c.alerta ? ` · ${d} dias sem resposta` : '')));
+    } else if (c.na_etapa_desde && col.id !== 'encontrado') tags.push(el('span', { class: 'tag' }, 'desde ' + c.na_etapa_desde.slice(0, 5)));
 
     const links = [];
-    const post = linkSeguro(c.post_recente) || linkSeguro(c.perfil);
-    if (['curtir', 'comentar'].includes(col.id) && post) links.push(el('a', { href: post, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post'));
-    if (['dm', 'aguardando', 'aguardando2', 'respondeu', 'lead'].includes(col.id) && linkSeguro(c.abrir_dm))
+    if (col.id === 'abordar' && linkSeguro(c.post_recente)) links.push(el('a', { href: c.post_recente, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post'));
+    if (['abordar', 'dm_enviada', 'oportunidade', 'proposta'].includes(col.id) && linkSeguro(c.abrir_dm))
       links.push(el('a', { href: c.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM'));
     if (linkSeguro(c.perfil)) links.push(el('a', { href: c.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Perfil'));
     if (c.anuncia && linkBiblioteca(c.biblioteca_anuncios)) links.push(el('a', { href: c.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Anúncios'));
 
-    const botoes = (RAPIDO[col.id] || []).filter(([, , soPronto]) => !soPronto || (p && p.pronto))
-      .map(([texto, acao]) => el('button', { onclick: (e) => { e.stopPropagation(); mover([c.id], acao); } }, texto));
-    if (col.id === 'encontrado') botoes.push(el('button', { onclick: (e) => { e.stopPropagation(); mover([c.id], 'curtir'); } }, 'Puxar'));
+    const botoes = (RAPIDO[col.id] || [])
+      .filter(([, acao]) => acao !== 'followup' || (c.tentativas || 0) < (c.max_tentativas || 3))
+      .map(([texto, acao, cls]) => el('button', { class: cls, onclick: (e) => { e.stopPropagation(); mover([c.id], acao); } }, texto));
 
     const sel = el('select', { 'aria-label': 'Mover para', onclick: (e) => e.stopPropagation(),
       onchange: (e) => { if (e.target.value) mover([c.id], e.target.value); } },
       el('option', { value: '' }, 'Mover…'),
       COLUNAS.filter((x) => x.id !== col.id).map((x) => el('option', { value: x.id }, x.titulo)));
 
-    const card = el('article', { class: 'card', draggable: 'true', 'data-id': c.id, tabindex: '0' },
-      el('div', { class: 'topo' }, el('span', { class: 'usuario' }, c.usuario), c.faixa ? el('span', { class: 'selo ' + c.faixa }, c.faixa) : null),
+    const card = el('article', { class: 'card' + (c.alerta ? ' alerta' : ''), draggable: 'true', 'data-id': c.id, tabindex: '0' },
+      el('div', { class: 'topo' },
+        c.pais ? el('span', { class: 'bandeira', title: NOME_PAIS[c.pais] || c.pais }, BANDEIRA[c.pais] || c.pais) : null,
+        el('span', { class: 'usuario' }, c.usuario),
+        col.id === 'dm_enviada' ? bolinhas(c) : null,
+        c.faixa ? el('span', { class: 'selo ' + c.faixa }, c.faixa) : null),
       c.nome ? el('div', { class: 'nome' }, c.nome) : null,
       el('div', { class: 'tags' }, tags),
       c.nota ? el('div', { class: 'nota' }, c.nota) : null,
@@ -298,23 +300,13 @@
     try {
       const r = await chamar('perfil-mover', { acao, perfis: ids.map(String), ...(nota ? { nota } : {}) });
       const ign = r.ignorados || [];
-      if (ign.length) aviso('Não movido: ' + ign.map((i) => `${i.perfil} (${i.motivo})`).join('\n'), 6000);
+      if (ign.length) aviso('Não feito: ' + ign.map((i) => `${i.perfil} (${i.motivo})`).join('\n'), 6000);
+      else if (acao === 'followup') aviso(`Follow-up registrado (${ordinal((r.movidos[0] || {}).tentativas || 2)} tentativa)`);
       else if (acao !== 'nota') aviso('Feito');
       await carregar();
     } catch (e) {
       aviso('Erro: ' + e.message, 6000);
     } finally { ocupado = false; }
-  }
-
-  async function puxar() {
-    const n = Number($('qtdPuxar').value);
-    if (!(n >= 1 && n <= 40)) return aviso('Escolha de 1 a 40');
-    $('btnPuxar').disabled = true;
-    try {
-      const r = await chamar('puxar', { quantidade: n });
-      aviso(r.puxados ? `${r.puxados} perfis foram para Curtir` : 'O estoque está vazio');
-      await carregar();
-    } catch (e) { aviso('Erro: ' + e.message, 6000); } finally { $('btnPuxar').disabled = false; }
   }
 
   // ---------- ficha ----------
@@ -328,11 +320,14 @@
     const linha = (rot, val) => val === undefined || val === null || val === '' ? [] : [el('dt', {}, rot), el('dd', {}, val)];
     const bio = linkExterno(p.link_bio);
     const nota = el('textarea', { placeholder: 'Ex.: respondeu pedindo preço da IA' });
+    const podeFollow = p.etapa === 'dm_enviada' && (p.tentativas || 0) < (p.max_tentativas || 3);
     caixa.replaceChildren(
-      el('h3', {}, p.usuario, ' ', p.faixa ? el('span', { class: 'selo ' + p.faixa }, p.faixa) : null),
+      el('h3', {}, p.pais ? (BANDEIRA[p.pais] || p.pais) + ' ' : '', p.usuario, ' ', p.faixa ? el('span', { class: 'selo ' + p.faixa }, p.faixa) : null),
       el('div', { class: 'nome' }, p.nome || ''),
       el('dl', {},
-        linha('Etapa', (COLUNAS.find((x) => x.id === p.etapa) || {}).titulo || p.etapa),
+        linha('Etapa', tituloDe(p.etapa)),
+        linha('País', NOME_PAIS[p.pais] || p.pais),
+        linha('Tentativas', p.tentativas ? `${p.tentativas} de ${p.max_tentativas || 3}` + (p.ultimo_contato ? ` · último contato em ${p.ultimo_contato}` : '') : null),
         linha('Pontos', p.pontos),
         linha('Segmento', p.segmento),
         linha('Seguidores', p.seguidores != null ? p.seguidores.toLocaleString('pt-BR') : null),
@@ -352,10 +347,12 @@
           const t = nota.value.trim(); if (!t) return aviso('Escreva a nota');
           await mover([p.id], 'nota', t); abrirFicha(p.id);
         } }, 'Salvar nota'),
+        podeFollow ? el('button', { onclick: async () => { await mover([p.id], 'followup', nota.value.trim() || null); abrirFicha(p.id); } },
+          `Enviei follow-up (${ordinal((p.tentativas || 1) + 1)} tentativa)`) : null,
         el('button', { onclick: fecharFicha }, 'Fechar')),
       el('h4', {}, 'Histórico'),
       el('div', { class: 'hist' }, (p.historico || []).map((h) =>
-        el('div', {}, `${h.quando} · ${(COLUNAS.find((x) => x.id === h.de) || {}).titulo || h.de || '—'} → ${(COLUNAS.find((x) => x.id === h.para) || {}).titulo || h.para}${h.nota ? ' · ' + h.nota : ''}`))));
+        el('div', {}, `${h.quando} · ` + (h.de === h.para ? (h.nota || 'contato') : `${tituloDe(h.de)} → ${tituloDe(h.para)}${h.nota ? ' · ' + h.nota : ''}`)))));
   }
   function fecharFicha() { $('ficha').style.display = 'none'; }
   $('ficha').addEventListener('click', (e) => { if (e.target.id === 'ficha') fecharFicha(); });
@@ -380,51 +377,64 @@
   $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnEntrar').click(); });
   $('btnSair').addEventListener('click', () => sair());
   $('btnAtualizar').addEventListener('click', carregar);
-  $('btnPuxar').addEventListener('click', puxar);
-  $('soHoje').addEventListener('change', () => dados && desenhar());
-  $('verArquivo').addEventListener('change', () => dados && desenhar());
+  $('filtroPais').value = localStorage.getItem('kanban_filtro_pais') || 'todos';
+  for (const id of ['filtroPais', 'soAtraso', 'verArquivo']) $(id).addEventListener('change', () => dados && desenhar());
+  $('stAtraso').addEventListener('click', () => { $('soAtraso').checked = true; desenhar(); document.querySelector('[data-col=dm_enviada]')?.scrollIntoView({ inline: 'start', behavior: 'smooth' }); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && localStorage.getItem(CHAVE_TOKEN) && !DEMO) carregar(); });
 
   // ---------- modo demonstração (?demo) ----------
   let base = null;
   function demo(comando, args) {
-    const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    const hojeD = new Date(Date.now() - 3 * 3600e3), hoje = hojeD.toISOString().slice(0, 10);
+    const dataDM = (diasAtras) => { const d = new Date(hojeD); d.setUTCDate(d.getUTCDate() - diasAtras); return d.toISOString().slice(8, 10) + '/' + d.toISOString().slice(5, 7); };
     if (!base) {
-      const nomes = ['dra.anaodonto', 'clinicasorrisobh', 'dermato.julia', 'esteticabella', 'dr.pedroimplantes', 'fisio.movimento',
-        'nutri.carla', 'harmoniza.lu', 'odontofamilia', 'mentoria.dentistas', 'dra.bia.derma', 'clinica.lumiere', 'orto.sorria', 'dr.lucas.plastica'];
-      const etapas = ['encontrado', 'encontrado', 'encontrado', 'encontrado', 'curtir', 'curtir', 'comentar', 'comentar', 'dm', 'aguardando', 'aguardando', 'respondeu', 'lead', 'aguardando2'];
-      base = nomes.map((u, i) => ({
-        id: i + 1, usuario: '@' + u, nome: u.replace(/[._]/g, ' '), perfil: 'https://instagram.com/' + u, abrir_dm: 'https://ig.me/m/' + u,
-        post_recente: 'https://www.instagram.com/p/DEMO' + i + '/', segmento: u.startsWith('mentoria') ? 'mentor' : 'clinica',
-        faixa: i % 3 ? 'B' : 'A', pontos: i % 3 ? 4 : 8, seguidores: 11000 + i * 6300, engajamento_pct: 0.8 + i / 10,
-        anuncia: i % 3 === 0, anuncio_leva_para_conversa: i % 6 === 0, biblioteca_anuncios: 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&view_all_page_id=10570839519052' + i, anuncia_desde: '2026-09-01', link_bio: 'https://exemplo.com.br/' + u,
-        bio: 'Atendimento humanizado. Agende pelo link.', etapa: etapas[i], dia: somaDias(hoje, -(i % 6)),
-        na_etapa_desde: dm(somaDias(hoje, -(i % 6))) + ' 09:00', nota: i === 11 ? '12/12: quer saber preço da IA' : null, historico: [],
-      }));
+      const nomes = ['dr.sarahsmiles', 'jessicapark.derma', 'drmikechen.pt', 'dra.anaodonto', 'nurse.kelly.injects', 'dr.lisa.ortho', 'dermato.julia',
+        'dr.ryan.dds', 'fisio.movimento', 'dr.amanda.md', 'nutri.carla', 'dr.james.chiro', 'dra.bia.derma', 'dr.emily.pt'];
+      const etapas = ['encontrado', 'encontrado', 'encontrado', 'encontrado', 'abordar', 'abordar', 'abordar', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'oportunidade', 'proposta', 'perdido'];
+      base = nomes.map((u, i) => {
+        const pais = /dra\.|dermato|fisio|nutri/.test(u) ? 'BR' : 'US';
+        const atras = [0, 3, 1, 5][i % 4];
+        return {
+          id: i + 1, usuario: '@' + u, nome: u.replace(/[._]/g, ' '), pais, perfil: 'https://instagram.com/' + u, abrir_dm: 'https://ig.me/m/' + u,
+          post_recente: 'https://www.instagram.com/p/DEMO' + i + '/', segmento: 'clinica', faixa: i % 3 ? 'B' : 'A', pontos: i % 3 ? 4 : 8,
+          seguidores: 11000 + i * 6300, engajamento_pct: 0.8 + i / 10, anuncia: i % 3 === 0, anuncio_leva_para_conversa: i % 6 === 0,
+          biblioteca_anuncios: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${pais}&view_all_page_id=10570839519052${i}`,
+          anuncia_desde: '2026-09-01', link_bio: 'https://example.com/' + u, bio: 'Board certified. Book your consult below.',
+          etapa: etapas[i], na_etapa_desde: dataDM(atras) + ' 09:00', nota: i === 11 ? '14/12: asked about AI pricing' : null, historico: [],
+          tentativas: etapas[i] === 'dm_enviada' ? 1 + (i % 3) : 0, max_tentativas: 3, _atras: atras,
+        };
+      });
     }
+    const card = (c) => {
+      const x = structuredClone(c);
+      if (x.etapa === 'dm_enviada') { x.ultimo_contato = dataDM(c._atras); x.dias_sem_resposta = c._atras; x.alerta = c._atras >= 2 || undefined; }
+      else { delete x.max_tentativas; }
+      delete x._atras; return x;
+    };
     const porEtapa = {};
-    for (const c of base) (porEtapa[c.etapa] = porEtapa[c.etapa] || []).push(c);
+    for (const c of base) (porEtapa[c.etapa] = porEtapa[c.etapa] || []).push(card(c));
     if (comando === 'painel') {
       const colunas = {}; for (const [k, v] of Object.entries(porEtapa)) colunas[k] = v.length;
-      const est = porEtapa.encontrado || [];
-      return { config: { dias_comentar: 1, dias_dm: 1, dias_segunda: 4, dias_encerrar: 5, meta_diaria: 15 }, hoje, colunas,
-        faixas_no_estoque: { A: est.filter((c) => c.faixa === 'A').length, B: est.filter((c) => c.faixa === 'B').length }, cards: structuredClone(porEtapa) };
+      const estoque_por_pais = {};
+      for (const c of porEtapa.encontrado || []) { const e = (estoque_por_pais[c.pais] = estoque_por_pais[c.pais] || { A: 0, B: 0 }); e[c.faixa]++; }
+      return { config: { dias_alerta: 2, max_tentativas: 3 }, paises: { ativos: ['US'], padrao: 'US' }, hoje, colunas, estoque_por_pais, cards: porEtapa };
     }
-    if (comando === 'perfil') return { perfis: [structuredClone(base.find((c) => String(c.id) === args.perfil))] };
-    if (comando === 'puxar') {
-      const est = (porEtapa.encontrado || []).slice(0, args.quantidade);
-      est.forEach((c) => { c.historico.unshift({ quando: dm(hoje) + ' 10:00', de: c.etapa, para: 'curtir' }); c.etapa = 'curtir'; c.dia = hoje; });
-      return { ok: true, puxados: est.length };
-    }
+    if (comando === 'perfil') return { perfis: [card(base.find((c) => String(c.id) === args.perfil))] };
     if (comando === 'perfil-mover') {
-      const mapa = { curti: 'comentar', comentei: 'dm', enviei_dm: 'aguardando', enviei_segunda: 'aguardando2' };
       const movidos = [], ignorados = [];
       for (const id of args.perfis) {
         const c = base.find((x) => String(x.id) === id);
-        if (args.acao === 'nota') { c.nota = (c.nota ? c.nota + '\n' : '') + dm(hoje) + ': ' + args.nota; movidos.push(c.id); continue; }
-        const para = mapa[args.acao] || args.acao;
+        if (args.acao === 'nota') { c.nota = (c.nota ? c.nota + '\n' : '') + dataDM(0) + ': ' + args.nota; movidos.push({ id: c.id }); continue; }
+        if (args.acao === 'followup') {
+          if (c.tentativas >= 3) { ignorados.push({ perfil: id, motivo: 'já são 3 tentativas; mova para oportunidade ou perdido' }); continue; }
+          c.tentativas++; c._atras = 0; c.historico.unshift({ quando: dataDM(0) + ' 10:00', de: 'dm_enviada', para: 'dm_enviada', nota: c.tentativas + 'ª tentativa' });
+          movidos.push({ id: c.id, tentativas: c.tentativas }); continue;
+        }
+        const para = args.acao === 'enviei_dm' ? 'dm_enviada' : args.acao;
         if (c.etapa === para) { ignorados.push({ perfil: id, motivo: 'já está em ' + para }); continue; }
-        c.historico.unshift({ quando: dm(hoje) + ' 10:00', de: c.etapa, para }); c.etapa = para; c.dia = hoje; movidos.push(c.id);
+        c.historico.unshift({ quando: dataDM(0) + ' 10:00', de: c.etapa, para });
+        if (para === 'dm_enviada') { c.tentativas = Math.max(1, c.tentativas); c._atras = 0; }
+        c.etapa = para; c.na_etapa_desde = dataDM(0) + ' 10:00'; movidos.push({ id: c.id, para });
       }
       return { ok: true, movidos, ignorados };
     }
