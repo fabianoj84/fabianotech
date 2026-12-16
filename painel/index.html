@@ -117,10 +117,10 @@
   <span id="stEstoque" class="grupo"></span>
   <button id="stAtraso" class="alertaBtn oculto" title="Mostrar só as DMs sem resposta"></button>
   <span class="espaco"></span>
-  <select id="filtroPais" aria-label="País">
-    <option value="todos">Todos os países</option>
-    <option value="US">🇺🇸 EUA</option>
-    <option value="BR">🇧🇷 Brasil</option>
+  <select id="filtroPais" aria-label="Público">
+    <option value="todos">Todos os públicos</option>
+    <option value="saude">Saúde</option>
+    <option value="mentor">Mentores</option>
   </select>
   <label class="chk"><input type="checkbox" id="soAtraso"> Só sem resposta</label>
   <label class="chk"><input type="checkbox" id="verArquivo"> Arquivo</label>
@@ -222,12 +222,13 @@
     const cards = dados.cards || {}, est = dados.estoque_por_pais || {};
     const filtro = $('filtroPais').value;
     localStorage.setItem('kanban_filtro_pais', filtro);
+    const passa = (c) => filtro === 'todos' || (filtro === 'mentor' ? c.segmento === 'mentor' : c.segmento !== 'mentor');
     const ativos = ((dados.paises || {}).ativos || []).map((p) => NOME_PAIS[p] || p).join(' e ');
     $('stEstoque').replaceChildren(...['US', 'BR'].filter((p) => est[p]).map((p) =>
       el('span', { class: 'stat' }, BANDEIRA[p] + ' ', el('b', {}, (est[p].A || 0)), ' A · ', el('b', {}, (est[p].B || 0)), ' B ')),
       el('span', { class: 'stat' }, 'Instagram: ', el('b', {}, ativos || '—')),
       ...((dados.colunas || {}).investigar ? [el('span', { class: 'stat', title: 'Consultórios dos EUA que o João ainda está investigando' }, '🇺🇸 investigando: ', el('b', {}, dados.colunas.investigar))] : []));
-    const atrasados = (cards.dm_enviada || []).filter((c) => c.alerta && (filtro === 'todos' || c.pais === filtro)).length;
+    const atrasados = (cards.dm_enviada || []).filter((c) => c.alerta && passa(c)).length;
     $('stAtraso').textContent = atrasados ? `${atrasados} sem resposta` : '';
     $('stAtraso').classList.toggle('oculto', !atrasados);
     const soAtraso = $('soAtraso').checked, arquivo = $('verArquivo').checked;
@@ -235,7 +236,7 @@
     quadro.replaceChildren();
     for (const col of COLUNAS) {
       if (col.arquivo && !arquivo) continue;
-      let lista = (cards[col.id] || []).filter((c) => filtro === 'todos' || c.pais === filtro);
+      let lista = (cards[col.id] || []).filter(passa);
       if (col.id === 'dm_enviada') {
         lista = lista.slice().sort((a, b) => (b.alerta ? 1 : 0) - (a.alerta ? 1 : 0) || (b.dias_sem_resposta || 0) - (a.dias_sem_resposta || 0));
         if (soAtraso) lista = lista.filter((c) => c.alerta);
@@ -478,7 +479,7 @@
   $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnEntrar').click(); });
   $('btnSair').addEventListener('click', () => sair());
   $('btnAtualizar').addEventListener('click', carregar);
-  $('filtroPais').value = localStorage.getItem('kanban_filtro_pais') || 'todos';
+  $('filtroPais').value = ['saude', 'mentor'].includes(localStorage.getItem('kanban_filtro_pais')) ? localStorage.getItem('kanban_filtro_pais') : 'todos';
   for (const id of ['filtroPais', 'soAtraso', 'verArquivo']) $(id).addEventListener('change', () => dados && desenhar());
   $('stAtraso').addEventListener('click', () => { $('soAtraso').checked = true; desenhar(); document.querySelector('[data-col=dm_enviada]')?.scrollIntoView({ inline: 'start', behavior: 'smooth' }); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && localStorage.getItem(CHAVE_TOKEN) && !DEMO) carregar(); });
@@ -497,7 +498,7 @@
         const atras = [0, 3, 1, 5][i % 4];
         return {
           id: i + 1, usuario: '@' + u, nome: u.replace(/[._]/g, ' '), pais, perfil: 'https://instagram.com/' + u, abrir_dm: 'https://ig.me/m/' + u,
-          post_recente: 'https://www.instagram.com/p/DEMO' + i + '/', segmento: 'clinica', faixa: i % 3 ? 'B' : 'A', pontos: i % 3 ? 4 : 8,
+          post_recente: 'https://www.instagram.com/p/DEMO' + i + '/', segmento: i % 4 === 1 ? 'mentor' : 'clinica', faixa: i % 3 ? 'B' : 'A', pontos: i % 3 ? 4 : 8,
           seguidores: 11000 + i * 6300, engajamento_pct: 0.8 + i / 10, anuncia: i % 3 === 0, anuncio_leva_para_conversa: i % 6 === 0,
           biblioteca_anuncios: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${pais}&view_all_page_id=10570839519052${i}`,
           anuncia_desde: '2026-09-01', link_bio: 'https://example.com/' + u, bio: 'Board certified. Book your consult below.',
