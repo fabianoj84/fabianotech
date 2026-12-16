@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Kanban Instagram</title>
+<title>Kanban de prospecção</title>
 <style>
   :root {
     --bg: #f4f5f7; --painel: #ffffff; --borda: #e2e5ea; --texto: #1d2330; --suave: #6b7280;
@@ -91,13 +91,18 @@
   #filtroPais { padding: 6px; border: 1px solid var(--borda); border-radius: 8px; background: var(--painel); }
   .acoes button.prim { background: var(--azul); border-color: var(--azul); color: #fff; }
   .oculto { display: none !important; }
+  .tag.semsite { color: #fff; background: var(--verde); border-color: var(--verde); font-weight: 600; }
+  .tag.email { color: var(--azul); border-color: var(--azul); }
+  .emailbox { white-space: pre-wrap; font: 13px/1.45 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--borda);
+              border-radius: 8px; padding: 10px; margin-top: 8px; }
+  .coluna .lote { margin: 0 12px 8px; font-size: 12px; }
   @media (max-width: 640px) { .coluna { flex-basis: 86vw; } header h1 { width: 100%; } }
 </style>
 </head>
 <body>
 
 <div id="entrar" class="oculto">
-  <h1>Kanban Instagram</h1>
+  <h1>Kanban de prospecção</h1>
   <p>Cole o token do painel. Ele fica guardado só neste navegador.</p>
   <input id="token" type="password" placeholder="pc_..." autocomplete="off">
   <div class="erro" id="erroEntrar"></div>
@@ -105,7 +110,7 @@
 </div>
 
 <header id="topo" class="oculto">
-  <h1>Kanban Instagram</h1>
+  <h1>Kanban de prospecção</h1>
   <span id="stEstoque" class="grupo"></span>
   <button id="stAtraso" class="alertaBtn oculto" title="Mostrar só as DMs sem resposta"></button>
   <span class="espaco"></span>
@@ -134,8 +139,8 @@
 
   const COLUNAS = [
     { id: 'encontrado', titulo: 'Estoque', dica: 'Escolha quem vai para a abordagem ou descarte.' },
-    { id: 'abordar', titulo: 'Abordar', dica: 'Curta, comente e mande a DM. Depois toque em "Enviei DM".' },
-    { id: 'dm_enviada', titulo: 'DM enviada', dica: 'Alerta 2 dias após cada contato sem resposta. Até 3 tentativas.' },
+    { id: 'abordar', titulo: 'Abordar', dica: 'Instagram: curta, comente e mande a DM, depois "Enviei DM". EUA por e-mail: veja e aprove o e-mail; o André envia.' },
+    { id: 'dm_enviada', titulo: 'DM enviada', dica: 'Instagram: alerta 2 dias após cada contato sem resposta, até 3 tentativas. E-mail: o André manda os follow-ups.' },
     { id: 'oportunidade', titulo: 'Oportunidade' },
     { id: 'proposta', titulo: 'Proposta (reunião)' },
     { id: 'fechado', titulo: 'Fechado' },
@@ -186,6 +191,11 @@
   const linkSeguro = (u) => /^https:\/\/(www\.)?(instagram\.com|ig\.me)\//i.test(u || '') ? u : null;
   const linkBiblioteca = (u) => /^https:\/\/www\.facebook\.com\/ads\/library\/\?[\w=&]+$/.test(u || '') ? u : null;
   const linkExterno = (u) => /^https?:\/\//i.test(u || '') ? u : null;
+  const linkMaps = (u) => /^https:\/\/(www\.)?google\.com\/maps\//i.test(u || '') ? u : null;
+  const linkFacebook = (u) => /^https:\/\/www\.facebook\.com\//i.test(u || '') ? u : null;
+  const ehEmail = (c) => c.canal === 'email';
+  const aguardaAprovacao = (c) => ehEmail(c) && c.etapa === 'abordar' && /aguardando/.test(c.email_status || '');
+  const titulo = (c) => c.usuario || c.nome || ('#' + c.id);
   const tituloDe = (id) => (COLUNAS.find((x) => x.id === id) || {}).titulo || id || '—';
   const ordinal = (n) => n + 'ª';
 
@@ -212,7 +222,8 @@
     const ativos = ((dados.paises || {}).ativos || []).map((p) => NOME_PAIS[p] || p).join(' e ');
     $('stEstoque').replaceChildren(...['US', 'BR'].filter((p) => est[p]).map((p) =>
       el('span', { class: 'stat' }, BANDEIRA[p] + ' ', el('b', {}, (est[p].A || 0)), ' A · ', el('b', {}, (est[p].B || 0)), ' B ')),
-      el('span', { class: 'stat' }, 'Buscando: ', el('b', {}, ativos || '—')));
+      el('span', { class: 'stat' }, 'Instagram: ', el('b', {}, ativos || '—')),
+      (dados.colunas || {}).investigar ? el('span', { class: 'stat', title: 'Consultórios dos EUA que o João ainda está investigando' }, '🇺🇸 investigando: ', el('b', {}, dados.colunas.investigar)) : null);
     const atrasados = (cards.dm_enviada || []).filter((c) => c.alerta && (filtro === 'todos' || c.pais === filtro)).length;
     $('stAtraso').textContent = atrasados ? `${atrasados} sem resposta` : '';
     $('stAtraso').classList.toggle('oculto', !atrasados);
@@ -228,9 +239,12 @@
       }
       const total = filtro === 'todos' ? ((dados.colunas || {})[col.id] || 0) : lista.length;
       const caixa = el('div', { class: 'cards' }, lista.length ? lista.map((c) => cartao(c, col)) : el('div', { class: 'vazio' }, 'Nada aqui'));
+      const paraAprovar = col.id === 'abordar' ? lista.filter(aguardaAprovacao) : [];
       const coluna = el('section', { class: 'coluna', 'data-col': col.id },
         el('h2', {}, col.titulo, el('small', {}, total > lista.length ? `${lista.length} de ${total}` : String(lista.length))),
-        col.dica ? el('div', { class: 'dica' }, col.dica) : null, caixa);
+        col.dica ? el('div', { class: 'dica' }, col.dica) : null,
+        paraAprovar.length > 1 ? el('button', { class: 'lote prim', onclick: () => aprovarEmails(paraAprovar) }, `Aprovar os ${paraAprovar.length} e-mails`) : null,
+        caixa);
       coluna.addEventListener('dragover', (e) => { e.preventDefault(); coluna.classList.add('alvo'); });
       coluna.addEventListener('dragleave', () => coluna.classList.remove('alvo'));
       coluna.addEventListener('drop', (e) => {
@@ -249,14 +263,24 @@
   }
 
   function cartao(c, col) {
-    const tags = [];
+    const tags = [], m = c.maps || {};
+    if (c.origem === 'maps') {
+      if (m.sem_site) tags.push(el('span', { class: 'tag semsite' }, 'sem site'));
+      if (m.cidade) tags.push(el('span', { class: 'tag' }, m.cidade));
+      if (m.nota != null || m.avaliacoes != null) tags.push(el('span', { class: 'tag' }, `★ ${m.nota ?? '—'} (${m.avaliacoes ?? 0})`));
+      if (m.fotos != null && m.fotos < 15) tags.push(el('span', { class: 'tag' }, `${m.fotos} fotos`));
+      if (m.nao_reivindicado) tags.push(el('span', { class: 'tag forte' }, 'perfil não reivindicado'));
+      tags.push(el('span', { class: 'tag email' }, ehEmail(c) ? 'e-mail' : 'Instagram'));
+      if (c.email_status && col.id !== 'dm_enviada') tags.push(el('span', { class: 'tag' + (aguardaAprovacao(c) ? ' hoje' : '') }, c.email_status));
+    }
     if (c.segmento === 'mentor') tags.push(el('span', { class: 'tag' }, 'mentor'));
     if (c.seguidores != null) tags.push(el('span', { class: 'tag' }, milhar(c.seguidores) + ' seguidores'));
     if (c.anuncia) tags.push(el('span', { class: 'tag forte' }, c.anuncio_leva_para_conversa ? 'anuncia → conversa' : 'anuncia'));
     if (col.id === 'dm_enviada') {
       const d = c.dias_sem_resposta || 0;
       tags.push(el('span', { class: 'tag' + (c.alerta ? ' atrasado' : '') },
-        `${ordinal(c.tentativas || 1)} tentativa em ${c.ultimo_contato || '—'}` + (c.alerta ? ` · ${d} dias sem resposta` : '')));
+        `${ordinal(c.tentativas || 1)} ${ehEmail(c) ? 'e-mail' : 'tentativa'} em ${c.ultimo_contato || '—'}` + (c.alerta ? ` · ${d} dias sem resposta` : '')));
+      if (ehEmail(c) && c.email_status) tags.push(el('span', { class: 'tag' }, c.email_status));
     } else if (c.na_etapa_desde && col.id !== 'encontrado') tags.push(el('span', { class: 'tag' }, 'desde ' + c.na_etapa_desde.slice(0, 5)));
 
     const links = [];
@@ -265,23 +289,26 @@
       links.push(el('a', { href: c.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM'));
     if (linkSeguro(c.perfil)) links.push(el('a', { href: c.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Perfil'));
     if (c.anuncia && linkBiblioteca(c.biblioteca_anuncios)) links.push(el('a', { href: c.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Anúncios'));
+    if (linkMaps(m.url)) links.push(el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Maps'));
+    if (aguardaAprovacao(c)) links.push(el('button', { class: 'prim', onclick: (e) => { e.stopPropagation(); abrirFicha(c.id, true); } }, 'Ver e aprovar e-mail'));
 
     const botoes = (RAPIDO[col.id] || [])
       .filter(([, acao]) => acao !== 'followup' || (c.tentativas || 0) < (c.max_tentativas || 3))
+      .filter(([, acao]) => !(ehEmail(c) && ['enviei_dm', 'followup'].includes(acao)))
       .map(([texto, acao, cls]) => el('button', { class: cls, onclick: (e) => { e.stopPropagation(); mover([c.id], acao); } }, texto));
 
     const sel = el('select', { 'aria-label': 'Mover para', onclick: (e) => e.stopPropagation(),
       onchange: (e) => { if (e.target.value) mover([c.id], e.target.value); } },
       el('option', { value: '' }, 'Mover…'),
-      COLUNAS.filter((x) => x.id !== col.id).map((x) => el('option', { value: x.id }, x.titulo)));
+      COLUNAS.filter((x) => x.id !== col.id && !(ehEmail(c) && x.id === 'dm_enviada')).map((x) => el('option', { value: x.id }, x.titulo)));
 
     const card = el('article', { class: 'card' + (c.alerta ? ' alerta' : ''), draggable: 'true', 'data-id': c.id, tabindex: '0' },
       el('div', { class: 'topo' },
         c.pais ? el('span', { class: 'bandeira', title: NOME_PAIS[c.pais] || c.pais }, BANDEIRA[c.pais] || c.pais) : null,
-        el('span', { class: 'usuario' }, c.usuario),
+        el('span', { class: 'usuario' }, titulo(c)),
         col.id === 'dm_enviada' ? bolinhas(c) : null,
         c.faixa ? el('span', { class: 'selo ' + c.faixa }, c.faixa) : null),
-      c.nome ? el('div', { class: 'nome' }, c.nome) : null,
+      c.nome && c.usuario ? el('div', { class: 'nome' }, c.nome) : (m.categoria ? el('div', { class: 'nome' }, m.categoria) : null),
       el('div', { class: 'tags' }, tags),
       c.nota ? el('div', { class: 'nota' }, c.nota) : null,
       el('div', { class: 'acoes' }, links, botoes, sel));
@@ -309,8 +336,20 @@
     } finally { ocupado = false; }
   }
 
+  async function aprovarEmails(cards) {
+    if (ocupado) return;
+    if (!confirm(`Aprovar ${cards.length} e-mail(s)? O André envia o primeiro e-mail de cada um no próximo horário de envio, e os follow-ups depois, no mesmo fio.`)) return;
+    ocupado = true;
+    try {
+      const r = await chamar('email-aprovar', { perfis: cards.map((c) => String(c.id)) });
+      const rec = r.recusados || [];
+      aviso(`${(r.aprovados || []).length} aprovado(s)` + (rec.length ? '\nNão aprovados: ' + rec.map((x) => `${x.perfil} (${x.motivo})`).join('\n') : ''), rec.length ? 7000 : 3500);
+      await carregar();
+    } catch (e) { aviso('Erro: ' + e.message, 6000); } finally { ocupado = false; }
+  }
+
   // ---------- ficha ----------
-  async function abrirFicha(id) {
+  async function abrirFicha(id, focoEmail) {
     const caixa = $('fichaCaixa');
     caixa.replaceChildren(el('div', { class: 'vazio' }, 'Carregando…'));
     $('ficha').style.display = 'flex';
@@ -320,12 +359,36 @@
     const linha = (rot, val) => val === undefined || val === null || val === '' ? [] : [el('dt', {}, rot), el('dd', {}, val)];
     const bio = linkExterno(p.link_bio);
     const nota = el('textarea', { placeholder: 'Ex.: respondeu pedindo preço da IA' });
-    const podeFollow = p.etapa === 'dm_enviada' && (p.tentativas || 0) < (p.max_tentativas || 3);
+    const podeFollow = p.etapa === 'dm_enviada' && (p.tentativas || 0) < (p.max_tentativas || 3) && !ehEmail(p);
+    const m = p.maps || {};
+    const site = linkExterno(m.site), fb = linkFacebook(m.facebook);
+    const caixaEmail = el('div', {});
+    if (ehEmail(p) && ['abordar', 'dm_enviada'].includes(p.etapa)) {
+      chamar('email-previa', { perfil: p.id }).then((v) => {
+        caixaEmail.replaceChildren(
+          el('h4', {}, p.etapa === 'abordar' ? 'E-mail que será enviado' : `Próximo e-mail (${v.etapa}º)`),
+          v.pendencia ? el('div', { class: 'erro' }, 'Ainda não dá para enviar: ' + v.pendencia)
+            : el('div', { class: 'emailbox' }, `Para: ${v.para}\nAssunto: ${v.assunto}\n\n${v.corpo}`),
+          aguardaAprovacao(p) && !v.pendencia ? el('div', { class: 'linha' }, el('button', { class: 'prim', onclick: async () => { await aprovarEmails([p]); abrirFicha(p.id); } }, 'Aprovar este e-mail')) : null);
+        if (focoEmail) caixaEmail.scrollIntoView({ behavior: 'smooth' });
+      }).catch((e) => caixaEmail.replaceChildren(el('div', { class: 'erro' }, 'Não consegui montar a prévia: ' + e.message)));
+    }
     caixa.replaceChildren(
-      el('h3', {}, p.pais ? (BANDEIRA[p.pais] || p.pais) + ' ' : '', p.usuario, ' ', p.faixa ? el('span', { class: 'selo ' + p.faixa }, p.faixa) : null),
-      el('div', { class: 'nome' }, p.nome || ''),
+      el('h3', {}, p.pais ? (BANDEIRA[p.pais] || p.pais) + ' ' : '', titulo(p), ' ', p.faixa ? el('span', { class: 'selo ' + p.faixa }, p.faixa) : null),
+      el('div', { class: 'nome' }, p.usuario ? (p.nome || '') : (m.categoria || '')),
       el('dl', {},
         linha('Etapa', tituloDe(p.etapa)),
+        linha('Origem', p.origem === 'maps' ? 'Google Maps (EUA)' : null),
+        linha('Canal', p.origem === 'maps' ? (ehEmail(p) ? 'e-mail (o André envia)' : 'Instagram (você manda a DM)') : null),
+        linha('E-mail', p.email),
+        linha('Situação do e-mail', p.email_status),
+        linha('Cidade', m.cidade ? m.cidade + (m.porte_cidade ? ` (cidade ${m.porte_cidade === 'grande' ? 'grande' : 'média'})` : '') : null),
+        linha('Busca', m.busca),
+        linha('Site', m.sem_site ? 'não tem' : (site ? el('a', { href: site, target: '_blank', rel: 'noopener noreferrer nofollow' }, site.replace(/^https?:\/\//, '').slice(0, 60)) : null)),
+        linha('Google', p.origem === 'maps' ? `★ ${m.nota ?? '—'} · ${m.avaliacoes ?? 0} avaliações · ${m.fotos ?? '?'} fotos` + (m.nao_reivindicado ? ' · perfil não reivindicado' : '') : null),
+        linha('Dono', m.dono),
+        linha('Facebook', fb ? el('a', { href: fb, target: '_blank', rel: 'noopener noreferrer nofollow' }, fb.replace('https://www.facebook.com/', 'facebook.com/')) : null),
+        linha('Como achamos', (m.evidencias || []).length ? m.evidencias.join('\n') : null),
         linha('País', NOME_PAIS[p.pais] || p.pais),
         linha('Tentativas', p.tentativas ? `${p.tentativas} de ${p.max_tentativas || 3}` + (p.ultimo_contato ? ` · último contato em ${p.ultimo_contato}` : '') : null),
         linha('Pontos', p.pontos),
@@ -340,7 +403,9 @@
         linkSeguro(p.perfil) ? el('a', { href: p.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir perfil') : null,
         linkSeguro(p.post_recente) ? el('a', { href: p.post_recente, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post') : null,
         linkSeguro(p.abrir_dm) ? el('a', { href: p.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM') : null,
-        linkBiblioteca(p.biblioteca_anuncios) ? el('a', { href: p.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Ver anúncios na biblioteca') : null),
+        linkBiblioteca(p.biblioteca_anuncios) ? el('a', { href: p.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Ver anúncios na biblioteca') : null,
+        linkMaps(m.url) ? el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir no Google Maps') : null),
+      caixaEmail,
       el('div', { class: 'linha' }, nota),
       el('div', { class: 'linha' },
         el('button', { class: 'prim', onclick: async () => {
@@ -404,10 +469,23 @@
           tentativas: etapas[i] === 'dm_enviada' ? 1 + (i % 3) : 0, max_tentativas: 3, _atras: atras,
         };
       });
+      const maps = [
+        ['Bright Smile Dental', 'Tulsa, OK', 'media', true, 12, 4, 'drlee@brightsmiletulsa.com', 'Dr. Lee', 'encontrado', 0],
+        ['Lakeside Aesthetics', 'Tempe, AZ', 'media', false, 22, 9, 'info@lakesideaz.com', null, 'abordar', 0],
+        ['Ruiz Orthodontics', 'Boise, ID', 'media', true, 41, 30, 'ana@ruizortho.com', 'Dr. Ruiz', 'abordar', 0],
+        ['Harbor Family Dental', 'Houston, TX', 'grande', true, 7, 3, 'hello@harborfd.com', null, 'dm_enviada', 2],
+      ];
+      maps.forEach(([nome, cidade, porte, semSite, av, fotos, email, dono, etapa, tent], k) => base.push({
+        id: 100 + k, usuario: null, nome, pais: 'US', origem: 'maps', canal: 'email', email, faixa: semSite ? 'A' : 'B', pontos: semSite ? 90 : 45,
+        etapa, na_etapa_desde: dataDM(k) + ' 09:00', historico: [], tentativas: tent, max_tentativas: 3, _atras: k + 1,
+        email_status: etapa === 'abordar' ? 'aguardando sua aprovação' : (etapa === 'dm_enviada' ? 'próximo e-mail em ' + dataDM(-2) : null),
+        maps: { cidade, categoria: 'Dentist', nota: 4.6, avaliacoes: av, fotos, sem_site: semSite, url: 'https://www.google.com/maps/place/?q=' + k, dono,
+                porte_cidade: porte, busca: 'cosmetic dentist', evidencias: k === 0 ? ['Google "Bright Smile Dental" Tulsa: facebook.com/brightsmiletulsa', 'Facebook brightsmiletulsa: e-mail público'] : undefined },
+      }));
     }
     const card = (c) => {
       const x = structuredClone(c);
-      if (x.etapa === 'dm_enviada') { x.ultimo_contato = dataDM(c._atras); x.dias_sem_resposta = c._atras; x.alerta = c._atras >= 2 || undefined; }
+      if (x.etapa === 'dm_enviada') { x.ultimo_contato = dataDM(c._atras); x.dias_sem_resposta = c._atras; x.alerta = (c.canal === 'email' ? c.tentativas >= 3 && c._atras >= 5 : c._atras >= 2) || undefined; }
       else { delete x.max_tentativas; }
       delete x._atras; return x;
     };
@@ -417,7 +495,8 @@
       const colunas = {}; for (const [k, v] of Object.entries(porEtapa)) colunas[k] = v.length;
       const estoque_por_pais = {};
       for (const c of porEtapa.encontrado || []) { const e = (estoque_por_pais[c.pais] = estoque_por_pais[c.pais] || { A: 0, B: 0 }); e[c.faixa]++; }
-      return { config: { dias_alerta: 2, max_tentativas: 3 }, paises: { ativos: ['US'], padrao: 'US' }, hoje, colunas, estoque_por_pais, cards: porEtapa };
+      colunas.investigar = 7;
+      return { config: { dias_alerta: 2, max_tentativas: 3 }, paises: { ativos: ['BR'], padrao: 'BR' }, hoje, colunas, estoque_por_pais, cards: porEtapa };
     }
     if (comando === 'perfil') return { perfis: [card(base.find((c) => String(c.id) === args.perfil))] };
     if (comando === 'perfil-mover') {
@@ -437,6 +516,21 @@
         c.etapa = para; c.na_etapa_desde = dataDM(0) + ' 10:00'; movidos.push({ id: c.id, para });
       }
       return { ok: true, movidos, ignorados };
+    }
+    if (comando === 'email-previa') {
+      const c = base.find((x) => String(x.id) === String(args.perfil)), et = Math.min(3, (c.tentativas || 0) + 1);
+      const sauda = c.maps.dono ? `Hi ${c.maps.dono},` : 'Hi there,';
+      const obs = c.maps.sem_site ? "noticed you don't have a website linked to your Google profile, so patients who find you there have nowhere to go besides calling."
+        : `noticed your practice has only ${c.maps.avaliacoes} Google reviews, which makes it harder to stand out to patients comparing options.`;
+      const corpo = et === 1 ? `${sauda}\n\nI came across ${c.nome} on Google Maps and ${obs}\n\nI'd be happy to put together a short analysis of your online presence with a few practical suggestions. It's free, no strings attached. Would that be useful?\n\nBest,`
+        : `${sauda}\n\nJust following up on my note below. I'd be glad to send you that free analysis of how ${c.nome} shows up online. Should I put it together?\n\nBest,`;
+      return { para: c.email, etapa: et, assunto: (et > 1 ? 'Re: ' : '') + 'Quick question about ' + c.nome,
+               corpo: corpo + '\nFabiano José\nDigital Marketing · Instagram: @fabianoj84\nRua José Ourivio, 345 · Belo Horizonte, MG 31150-070 · Brazil\n\nIf this isn\'t relevant, just reply "no" and I won\'t contact you again.' };
+    }
+    if (comando === 'email-aprovar') {
+      const aprovados = [];
+      for (const id of args.perfis) { const c = base.find((x) => String(x.id) === id); c.email_status = 'aprovado: entra no próximo envio'; aprovados.push({ id: c.id, nome: c.nome }); }
+      return { ok: true, aprovados, recusados: [] };
     }
     throw new Error('comando de demonstração desconhecido');
   }
