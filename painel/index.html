@@ -93,6 +93,9 @@
   .oculto { display: none !important; }
   .tag.semsite { color: #fff; background: var(--verde); border-color: var(--verde); font-weight: 600; }
   .tag.email { color: var(--azul); border-color: var(--azul); }
+  .achados { list-style: none; margin: 6px 0; padding: 0; }
+  .achados li { padding: 6px 0; border-bottom: 1px solid var(--borda); }
+  .achados .fonte { color: var(--cinza, #777); font-size: 12px; }
   .emailbox { white-space: pre-wrap; font: 13px/1.45 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--borda);
               border-radius: 8px; padding: 10px; margin-top: 8px; }
   .coluna .lote { margin: 0 12px 8px; font-size: 12px; }
@@ -139,7 +142,7 @@
 
   const COLUNAS = [
     { id: 'encontrado', titulo: 'Estoque', dica: 'Escolha quem vai para a abordagem ou descarte.' },
-    { id: 'abordar', titulo: 'Abordar', dica: 'Instagram: curta, comente e mande a DM, depois "Enviei DM". EUA por e-mail: veja e aprove o e-mail; o André envia.' },
+    { id: 'abordar', titulo: 'Abordar', dica: 'Curta, comente e mande a DM, depois "Enviei DM". Precisa de mais contatos? Abra a ficha e peça "Buscar e-mails".' },
     { id: 'dm_enviada', titulo: 'DM enviada', dica: 'Instagram: alerta 2 dias após cada contato sem resposta, até 3 tentativas. E-mail: o André manda os follow-ups.' },
     { id: 'oportunidade', titulo: 'Oportunidade' },
     { id: 'proposta', titulo: 'Proposta (reunião)' },
@@ -223,7 +226,7 @@
     $('stEstoque').replaceChildren(...['US', 'BR'].filter((p) => est[p]).map((p) =>
       el('span', { class: 'stat' }, BANDEIRA[p] + ' ', el('b', {}, (est[p].A || 0)), ' A · ', el('b', {}, (est[p].B || 0)), ' B ')),
       el('span', { class: 'stat' }, 'Instagram: ', el('b', {}, ativos || '—')),
-      (dados.colunas || {}).investigar ? el('span', { class: 'stat', title: 'Consultórios dos EUA que o João ainda está investigando' }, '🇺🇸 investigando: ', el('b', {}, dados.colunas.investigar)) : null);
+      ...((dados.colunas || {}).investigar ? [el('span', { class: 'stat', title: 'Consultórios dos EUA que o João ainda está investigando' }, '🇺🇸 investigando: ', el('b', {}, dados.colunas.investigar))] : []));
     const atrasados = (cards.dm_enviada || []).filter((c) => c.alerta && (filtro === 'todos' || c.pais === filtro)).length;
     $('stAtraso').textContent = atrasados ? `${atrasados} sem resposta` : '';
     $('stAtraso').classList.toggle('oculto', !atrasados);
@@ -274,6 +277,9 @@
       if (c.email_status && col.id !== 'dm_enviada') tags.push(el('span', { class: 'tag' + (aguardaAprovacao(c) ? ' hoje' : '') }, c.email_status));
     }
     if (c.segmento === 'mentor') tags.push(el('span', { class: 'tag' }, 'mentor'));
+    const nAchados = (c.emails_achados || []).length;
+    if (/^na fila/.test(c.busca_email || '')) tags.push(el('span', { class: 'tag email' }, '✉ buscando e-mails'));
+    else if (nAchados) tags.push(el('span', { class: 'tag email' }, `✉ ${nAchados} e-mail${nAchados > 1 ? 's' : ''}`));
     if (c.seguidores != null) tags.push(el('span', { class: 'tag' }, milhar(c.seguidores) + ' seguidores'));
     if (c.anuncia) tags.push(el('span', { class: 'tag forte' }, c.anuncio_leva_para_conversa ? 'anuncia → conversa' : 'anuncia'));
     if (col.id === 'dm_enviada') {
@@ -363,6 +369,7 @@
     const m = p.maps || {};
     const site = linkExterno(m.site), fb = linkFacebook(m.facebook);
     const caixaEmail = el('div', {});
+    const caixaBusca = p.origem === 'maps' ? null : blocoBusca(p);
     if (ehEmail(p) && ['abordar', 'dm_enviada'].includes(p.etapa)) {
       chamar('email-previa', { perfil: p.id }).then((v) => {
         caixaEmail.replaceChildren(
@@ -406,6 +413,7 @@
         linkBiblioteca(p.biblioteca_anuncios) ? el('a', { href: p.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Ver anúncios na biblioteca') : null,
         linkMaps(m.url) ? el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir no Google Maps') : null),
       caixaEmail,
+      caixaBusca,
       el('div', { class: 'linha' }, nota),
       el('div', { class: 'linha' },
         el('button', { class: 'prim', onclick: async () => {
@@ -418,6 +426,34 @@
       el('h4', {}, 'Histórico'),
       el('div', { class: 'hist' }, (p.historico || []).map((h) =>
         el('div', {}, `${h.quando} · ` + (h.de === h.para ? (h.nota || 'contato') : `${tituloDe(h.de)} → ${tituloDe(h.para)}${h.nota ? ' · ' + h.nota : ''}`)))));
+  }
+  function blocoBusca(p) {
+    const achados = p.emails_achados || [], naFila = /^na fila/.test(p.busca_email || '');
+    const copiar = (t) => navigator.clipboard?.writeText(t).then(() => aviso('Copiado: ' + t), () => aviso(t, 6000));
+    const pedir = async (deNovo) => {
+      if (ocupado) return;
+      ocupado = true;
+      try {
+        const r = await chamar('email-buscar', { perfil: String(p.id), ...(deNovo ? { de_novo: true } : {}) });
+        aviso(r.aviso || 'Pedido enviado ao João', 5000);
+      } catch (e) {
+        if (/de_novo/.test(e.message) && confirm(e.message.replace(/;.*$/, '') + '.\nBuscar de novo? (custo estimado de US$ 0,02 a 0,05)')) { ocupado = false; return pedir(true); }
+        aviso('Erro: ' + e.message, 6000);
+      } finally { ocupado = false; }
+      abrirFicha(p.id); carregar();
+    };
+    return el('div', {},
+      el('h4', {}, 'E-mails'),
+      p.email_publico ? el('div', {}, 'No Instagram: ', el('b', {}, p.email_publico)) : null,
+      achados.length ? el('ul', { class: 'achados' }, achados.map((a) => {
+        const u = linkExterno(a.url);
+        return el('li', {}, el('b', {}, a.email), ' ', el('button', { onclick: () => copiar(a.email) }, 'Copiar'),
+          el('div', { class: 'fonte' }, a.fonte + ' · ', u ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'ver de onde veio') : 'sem link'));
+      })) : null,
+      p.busca_email ? el('div', { class: 'fonte' }, 'Busca ' + p.busca_email) : null,
+      (p.busca_email_onde || []).length ? el('details', {}, el('summary', {}, 'Onde o João procurou'), el('div', { class: 'emailbox' }, p.busca_email_onde.join('\n'))) : null,
+      naFila ? null : el('div', { class: 'linha' }, el('button', { onclick: () => pedir(false) }, p.busca_email ? 'Buscar e-mails de novo' : 'Buscar e-mails')),
+      el('div', { class: 'fonte' }, 'Confira a origem antes de usar: o e-mail pode ser da clínica, do contador ou de outra pessoa.'));
   }
   function fecharFicha() { $('ficha').style.display = 'none'; }
   $('ficha').addEventListener('click', (e) => { if (e.target.id === 'ficha') fecharFicha(); });
@@ -469,6 +505,10 @@
           tentativas: etapas[i] === 'dm_enviada' ? 1 + (i % 3) : 0, max_tentativas: 3, _atras: atras,
         };
       });
+      base.find((c) => c.usuario === '@dra.anaodonto') && Object.assign(base.find((c) => c.usuario === '@dra.anaodonto'), {
+        busca_email: 'feita em ' + dataDM(1) + ': 2 e-mails', busca_email_onde: ['bio do Instagram', 'linktr.ee/dra.anaodonto: 0 e-mail(s)', 'anaodonto.com.br/contato: 1 e-mail(s)', 'Google: 2 busca(s)'],
+        emails_achados: [{ email: 'contato@anaodonto.com.br', fonte: 'site anaodonto.com.br', url: 'https://example.com/contato' },
+                         { email: 'ana.odonto@gmail.com', fonte: 'Google: resumo de www.instagram.com', url: 'https://www.instagram.com/dra.anaodonto/' }] });
       const maps = [
         ['Bright Smile Dental', 'Tulsa, OK', 'media', true, 12, 4, 'drlee@brightsmiletulsa.com', 'Dr. Lee', 'encontrado', 0],
         ['Lakeside Aesthetics', 'Tempe, AZ', 'media', false, 22, 9, 'info@lakesideaz.com', null, 'abordar', 0],
@@ -495,7 +535,6 @@
       const colunas = {}; for (const [k, v] of Object.entries(porEtapa)) colunas[k] = v.length;
       const estoque_por_pais = {};
       for (const c of porEtapa.encontrado || []) { const e = (estoque_por_pais[c.pais] = estoque_por_pais[c.pais] || { A: 0, B: 0 }); e[c.faixa]++; }
-      colunas.investigar = 7;
       return { config: { dias_alerta: 2, max_tentativas: 3 }, paises: { ativos: ['BR'], padrao: 'BR' }, hoje, colunas, estoque_por_pais, cards: porEtapa };
     }
     if (comando === 'perfil') return { perfis: [card(base.find((c) => String(c.id) === args.perfil))] };
@@ -526,6 +565,12 @@
         : `${sauda}\n\nJust following up on my note below. I'd be glad to send you that free analysis of how ${c.nome} shows up online. Should I put it together?\n\nBest,`;
       return { para: c.email, etapa: et, assunto: (et > 1 ? 'Re: ' : '') + 'Quick question about ' + c.nome,
                corpo: corpo + '\nFabiano José\nDigital Marketing · Instagram: @fabianoj84\nRua José Ourivio, 345 · Belo Horizonte, MG 31150-070 · Brazil\n\nIf this isn\'t relevant, just reply "no" and I won\'t contact you again.' };
+    }
+    if (comando === 'email-buscar') {
+      const c = base.find((x) => String(x.id) === String(args.perfil));
+      if (c.busca_email && !args.de_novo) throw new Error(`a busca de ${c.usuario} já foi feita em ${dataDM(1)} (${(c.emails_achados || []).length} e-mail(s)); para buscar de novo, envie "de_novo": true`);
+      c.busca_email = 'na fila do João desde ' + dataDM(0) + ' 10:00'; delete c.busca_email_onde;
+      return { ok: true, perfil: c.usuario, na_fila: 1, aviso: 'o João busca na próxima rodada (de hora em hora); custo estimado de US$ 0,02 a 0,05' };
     }
     if (comando === 'email-aprovar') {
       const aprovados = [];
