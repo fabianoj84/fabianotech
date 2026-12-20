@@ -99,6 +99,19 @@
   .emailbox { white-space: pre-wrap; font: 13px/1.45 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--borda);
               border-radius: 8px; padding: 10px; margin-top: 8px; }
   .coluna .lote { margin: 0 12px 8px; font-size: 12px; }
+  .tag.wa { color: #fff; background: #1fa855; border-color: #1fa855; }
+  .tag.wa-sem { color: var(--suave); border-style: dashed; }
+  .acoes a.wa, .linha a.wa { background: #1fa855; border-color: #1fa855; color: #fff; font-weight: 600; }
+  .wa-msgs { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+  .wa-msg { max-width: 85%; padding: 6px 10px; border-radius: 10px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .wa-msg small { display: block; color: var(--suave); font-size: 11px; margin-top: 2px; }
+  .wa-msg.entrada { align-self: flex-start; background: var(--bg); border: 1px solid var(--borda); }
+  .wa-msg.voce, .wa-msg.filipe { align-self: flex-end; background: rgba(31,168,85,.12); border: 1px solid rgba(31,168,85,.35); }
+  .roteiro-etapa { border: 1px solid var(--borda); border-radius: 10px; padding: 10px; margin: 10px 0; }
+  .roteiro-etapa h4 { margin: 0 0 4px; }
+  .roteiro-etapa textarea { width: 100%; min-height: 64px; padding: 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--bg); }
+  .proposta { border-left: 3px solid var(--ambar); padding-left: 8px; margin-top: 8px; }
+  #ficha input.nomewa { padding: 6px 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--bg); width: 180px; }
   @media (max-width: 640px) { .coluna { flex-basis: 86vw; } header h1 { width: 100%; } }
 </style>
 </head>
@@ -116,6 +129,8 @@
   <h1>Kanban de prospecção</h1>
   <span id="stEstoque" class="grupo"></span>
   <button id="stAtraso" class="alertaBtn oculto" title="Mostrar só as DMs sem resposta"></button>
+  <span id="stWa" class="stat"></span>
+  <button id="btnRoteiro" title="Mensagens do WhatsApp (sua e do Filipe)">Roteiro do WhatsApp</button>
   <span class="espaco"></span>
   <select id="filtroPais" aria-label="Público">
     <option value="todos">Todos os públicos</option>
@@ -143,6 +158,7 @@
   const COLUNAS = [
     { id: 'encontrado', titulo: 'Estoque', dica: 'Escolha quem vai para a abordagem ou descarte.' },
     { id: 'abordar', titulo: 'Abordar', dica: 'Curta, comente e mande a DM, depois "Enviei DM". Precisa de mais contatos? Abra a ficha e peça "Buscar e-mails".' },
+    { id: 'whatsapp', titulo: 'WhatsApp', dica: 'Marcados hoje saem no próximo dia útil: até 80 por dia, liberados ao longo do dia. Toque em "Abrir WhatsApp", envie, e o card anda sozinho.' },
     { id: 'dm_enviada', titulo: 'DM enviada', dica: 'Instagram: alerta 2 dias após cada contato sem resposta, até 3 tentativas. E-mail: o André manda os follow-ups.' },
     { id: 'oportunidade', titulo: 'Oportunidade' },
     { id: 'proposta', titulo: 'Proposta (reunião)' },
@@ -196,6 +212,17 @@
   const linkExterno = (u) => /^https?:\/\//i.test(u || '') ? u : null;
   const linkMaps = (u) => /^https:\/\/(www\.)?google\.com\/maps\//i.test(u || '') ? u : null;
   const linkFacebook = (u) => /^https:\/\/www\.facebook\.com\//i.test(u || '') ? u : null;
+  const temWa = (c) => !!(c.whatsapp || c.whatsapp_url);
+  // colunas em que o botão só abre a conversa no WhatsApp (sem mensagem pronta e sem o Filipe)
+  const COLS_WA_DIRETO = ['dm_enviada', 'oportunidade', 'proposta', 'fechado'];
+  // link que abre o WhatsApp do Fabiano na conversa com a clínica, já com a 1ª mensagem escrita
+  const linkWa = (c, comTexto = true) => {
+    if (/^55\d{10,11}$/.test(c.whatsapp || '')) return 'https://wa.me/' + c.whatsapp + (comTexto && c.wa_texto ? '?text=' + encodeURIComponent(c.wa_texto) : '');
+    if (/^https:\/\/wa\.me\/(message\/[A-Za-z0-9]+|\d{10,15})$/.test(c.whatsapp_url || '')) return c.whatsapp_url;
+    return null;
+  };
+  const foneBonito = (n) => /^55(\d{2})(\d{4,5})(\d{4})$/.test(n || '') ? n.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : (n || '');
+  const copiarTexto = (t, msg) => navigator.clipboard?.writeText(t).then(() => aviso(msg || 'Copiado'), () => aviso(t, 8000));
   const ehEmail = (c) => c.canal === 'email';
   const aguardaAprovacao = (c) => ehEmail(c) && c.etapa === 'abordar' && /aguardando/.test(c.email_status || '');
   const titulo = (c) => c.usuario || c.nome || ('#' + c.id);
@@ -231,6 +258,10 @@
     const atrasados = (cards.dm_enviada || []).filter((c) => c.alerta && passa(c)).length;
     $('stAtraso').textContent = atrasados ? `${atrasados} sem resposta` : '';
     $('stAtraso').classList.toggle('oculto', !atrasados);
+    const wa = dados.whatsapp || {};
+    $('stWa').replaceChildren(...(wa.limite_dia ? ['WhatsApp hoje: ', el('b', {}, String(wa.enviados_hoje || 0)), ` de ${Math.min(wa.limite_dia, Math.max(wa.liberados_hoje || 0, wa.enviados_hoje || 0)) || 0}`] : []));
+    $('btnRoteiro').textContent = 'Roteiro do WhatsApp' + (wa.propostas ? ` (${wa.propostas} para aprovar)` : '');
+    $('btnRoteiro').classList.toggle('prim', !!wa.propostas);
     const soAtraso = $('soAtraso').checked, arquivo = $('verArquivo').checked;
     const quadro = $('quadro'), rolagem = quadro.scrollLeft;
     quadro.replaceChildren();
@@ -278,6 +309,16 @@
       if (c.email_status && col.id !== 'dm_enviada') tags.push(el('span', { class: 'tag' + (aguardaAprovacao(c) ? ' hoje' : '') }, c.email_status));
     }
     if (c.segmento === 'mentor') tags.push(el('span', { class: 'tag' }, 'mentor'));
+    if (['encontrado', 'abordar'].includes(col.id)) {
+      if (temWa(c)) tags.push(el('span', { class: 'tag wa', title: c.whatsapp_origem || '' }, 'WhatsApp'));
+      else if (c.whatsapp_busca) tags.push(el('span', { class: 'tag wa-sem' }, c.whatsapp_busca));
+    }
+    if (col.id === 'whatsapp') {
+      tags.push(el('span', { class: 'tag' + (c.wa_pode_enviar ? ' hoje' : '') }, c.wa_liberado || ''));
+      if (!c.wa_nome) tags.push(el('span', { class: 'tag atrasado' }, 'falta o nome: abra a ficha'));
+      else if (c.wa_nome_revisado === false) tags.push(el('span', { class: 'tag' }, 'nome ainda não revisado'));
+    } else if (c.wa_estado) tags.push(el('span', { class: 'tag wa' + (c.wa_atencao ? ' atrasado' : '') }, 'WhatsApp: ' + c.wa_estado_texto));
+    else if (COLS_WA_DIRETO.includes(col.id) && !temWa(c) && c.whatsapp_busca) tags.push(el('span', { class: 'tag wa-sem' }, c.whatsapp_busca));
     const nAchados = (c.emails_achados || []).length;
     if (/^na fila/.test(c.busca_email || '')) tags.push(el('span', { class: 'tag email' }, '✉ buscando e-mails'));
     else if (nAchados) tags.push(el('span', { class: 'tag email' }, `✉ ${nAchados} e-mail${nAchados > 1 ? 's' : ''}`));
@@ -298,6 +339,20 @@
     if (c.anuncia && linkBiblioteca(c.biblioteca_anuncios)) links.push(el('a', { href: c.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Anúncios'));
     if (linkMaps(m.url)) links.push(el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Maps'));
     if (aguardaAprovacao(c)) links.push(el('button', { class: 'prim', onclick: (e) => { e.stopPropagation(); abrirFicha(c.id, true); } }, 'Ver e aprovar e-mail'));
+    if (['encontrado', 'abordar'].includes(col.id) && temWa(c))
+      links.push(el('button', { title: 'Marcar para o WhatsApp (sai no próximo dia útil)', onclick: (e) => { e.stopPropagation(); mover([c.id], 'whatsapp'); } }, 'WhatsApp'));
+    if (COLS_WA_DIRETO.includes(col.id) && linkWa(c, false))
+      links.push(el('a', { class: 'wa', href: linkWa(c, false), target: '_blank', rel: 'noopener noreferrer', title: c.whatsapp ? foneBonito(c.whatsapp) : 'link de WhatsApp da bio',
+        onclick: (e) => e.stopPropagation() }, 'WhatsApp'));
+    if (col.id === 'whatsapp') {
+      const lw = linkWa(c);
+      if (c.wa_pode_enviar && lw) {
+        links.push(el('a', { class: 'wa', href: lw, target: '_blank', rel: 'noopener noreferrer',
+          onclick: (e) => { e.stopPropagation(); if (!c.whatsapp && c.wa_texto) copiarTexto(c.wa_texto, 'Mensagem copiada: cole no WhatsApp'); } }, 'Abrir WhatsApp'));
+        if (!c.whatsapp && c.wa_texto) links.push(el('button', { onclick: (e) => { e.stopPropagation(); copiarTexto(c.wa_texto, 'Mensagem copiada'); } }, 'Copiar mensagem'));
+        links.push(el('button', { title: 'Use se o card não andar sozinho depois de enviar', onclick: (e) => { e.stopPropagation(); waAcao('wa-enviei', c.id, 'Registrado: aguardando a clínica'); } }, 'Enviei'));
+      }
+    }
 
     const botoes = (RAPIDO[col.id] || [])
       .filter(([, acao]) => acao !== 'followup' || (c.tentativas || 0) < (c.max_tentativas || 3))
@@ -336,6 +391,7 @@
       const ign = r.ignorados || [];
       if (ign.length) aviso('Não feito: ' + ign.map((i) => `${i.perfil} (${i.motivo})`).join('\n'), 6000);
       else if (acao === 'followup') aviso(`Follow-up registrado (${ordinal((r.movidos[0] || {}).tentativas || 2)} tentativa)`);
+      else if (acao === 'whatsapp') aviso('Marcado para o WhatsApp: ' + (r.aviso || 'sai no próximo dia útil'), 5000);
       else if (acao !== 'nota') aviso('Feito');
       await carregar();
     } catch (e) {
@@ -413,6 +469,7 @@
         linkSeguro(p.abrir_dm) ? el('a', { href: p.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM') : null,
         linkBiblioteca(p.biblioteca_anuncios) ? el('a', { href: p.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Ver anúncios na biblioteca') : null,
         linkMaps(m.url) ? el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir no Google Maps') : null),
+      blocoWhatsapp(p),
       caixaEmail,
       caixaBusca,
       el('div', { class: 'linha' }, nota),
@@ -428,6 +485,87 @@
       el('div', { class: 'hist' }, (p.historico || []).map((h) =>
         el('div', {}, `${h.quando} · ` + (h.de === h.para ? (h.nota || 'contato') : `${tituloDe(h.de)} → ${tituloDe(h.para)}${h.nota ? ' · ' + h.nota : ''}`)))));
   }
+  async function waAcao(comando, perfil, ok, extra = {}) {
+    if (ocupado) return;
+    ocupado = true;
+    try {
+      const r = await chamar(comando, { perfil: String(perfil), ...extra });
+      aviso(r.aviso ? ok + '\n' + r.aviso : ok, 4000);
+      await carregar();
+      return r;
+    } catch (e) { aviso('Erro: ' + e.message, 6000); } finally { ocupado = false; }
+  }
+
+  function blocoWhatsapp(p) {
+    if (!temWa(p) && !p.wa_estado && !p.whatsapp_busca) return null;
+    const caixa = el('div', {});
+    const lw = linkWa(p, false);
+    caixa.append(el('h4', {}, 'WhatsApp'));
+    if (temWa(p)) caixa.append(el('div', {}, p.whatsapp ? el('b', {}, foneBonito(p.whatsapp)) : 'link de mensagem (sem número)', ' ',
+      lw ? el('a', { href: lw, target: '_blank', rel: 'noopener noreferrer' }, 'abrir') : null,
+      p.whatsapp_origem ? el('div', { class: 'fonte' }, 'Achado em: ' + p.whatsapp_origem) : null));
+    else if (p.whatsapp_busca) caixa.append(el('div', { class: 'fonte' }, p.whatsapp_busca));
+    if (p.wa_estado === 'marcado') {
+      const inp = el('input', { class: 'nomewa', value: p.wa_nome || '', maxlength: '40', placeholder: 'Ex.: Dra. Ana' });
+      caixa.append(
+        el('div', { class: 'linha' }, 'Nome na mensagem: ', inp,
+          el('button', { onclick: async () => { await waAcao('wa-nome', p.id, 'Nome salvo', { nome: inp.value.trim() }); abrirFicha(p.id); } }, 'Salvar nome')),
+        p.wa_texto ? el('div', { class: 'emailbox' }, p.wa_texto) : null,
+        el('div', { class: 'fonte' }, p.wa_liberado || ''));
+    } else if (p.wa_estado) {
+      const conv = el('div', {}, el('div', { class: 'fonte' }, 'Carregando a conversa…'));
+      caixa.append(conv);
+      chamar('wa-conversa', { perfil: String(p.id) }).then((c) => {
+        conv.replaceChildren(
+          el('div', {}, el('b', {}, c.estado_texto || '')),
+          c.mensagens.length ? el('div', { class: 'wa-msgs' }, c.mensagens.map((m) =>
+            el('div', { class: 'wa-msg ' + m.de }, m.texto || '(sem texto)', el('small', {}, ({ entrada: 'clínica', voce: 'você', filipe: 'Filipe' })[m.de] + ' · ' + m.quando)))) : null,
+          el('div', { class: 'linha' },
+            c.pode_pausar ? el('button', { onclick: async () => { await waAcao('wa-pausar', p.id, 'Filipe pausado nesta conversa'); abrirFicha(p.id); } }, 'Pausar o Filipe') : null,
+            c.pode_devolver ? el('button', { onclick: async () => { await waAcao('wa-devolver', p.id, 'Conversa devolvida ao Filipe'); abrirFicha(p.id); } }, 'Devolver ao Filipe') : null));
+      }).catch((e) => conv.replaceChildren(el('div', { class: 'erro' }, 'Não consegui carregar a conversa: ' + e.message)));
+    }
+    return caixa;
+  }
+
+  const NOME_ETAPA = { abertura: 'Sua 1ª mensagem', apresentacao: 'Apresentação (Filipe)', link: 'Link (Filipe)', followup: 'Follow-up (Filipe)' };
+  async function abrirRoteiro() {
+    const caixa = $('fichaCaixa');
+    caixa.replaceChildren(el('div', { class: 'vazio' }, 'Carregando…'));
+    $('ficha').style.display = 'flex';
+    let r;
+    try { r = await chamar('wa-roteiro'); } catch (e) { caixa.replaceChildren(el('div', { class: 'erro' }, e.message), el('button', { onclick: fecharFicha }, 'Fechar')); return; }
+    const res = {};
+    for (const x of r.resultados || []) res[x.id] = x;
+    const acao = async (comando, args, msg) => {
+      try { await chamar(comando, args); aviso(msg); abrirRoteiro(); carregar(); } catch (e) { aviso('Erro: ' + e.message, 7000); }
+    };
+    caixa.replaceChildren(
+      el('h3', {}, 'Roteiro do WhatsApp'),
+      el('div', { class: 'fonte' }, 'Use {{nome}} para o nome da clínica ou do profissional. Só a mensagem do link pode ter link. O Filipe só usa mensagens aprovadas aqui.'),
+      ...['abertura', 'apresentacao', 'link', 'followup'].map((et) => {
+        const ap = (r.aprovadas || {})[et], props = (r.propostas || []).filter((x) => x.etapa === et);
+        const novo = el('textarea', { placeholder: 'Escreva uma nova versão (substitui a atual assim que você salvar)' });
+        const st = ap && res[ap.id] ? ` · enviada em ${res[ap.id].enviadas} conversa(s), ${res[ap.id].responderam} responderam` : '';
+        return el('div', { class: 'roteiro-etapa' },
+          el('h4', {}, NOME_ETAPA[et]), el('div', { class: 'fonte' }, (r.etapas || {})[et] || ''),
+          ap ? el('div', { class: 'emailbox' }, ap.texto) : el('div', { class: 'erro' }, 'Sem mensagem aprovada: o Filipe não usa esta etapa.'),
+          ap ? el('div', { class: 'fonte' }, 'Aprovada em ' + ap.desde + st) : null,
+          props.map((x) => el('div', { class: 'proposta' },
+            el('div', { class: 'fonte' }, `Proposta de ${x.autor === 'filipe' ? 'Filipe' : x.autor} em ${x.quando}` + (x.motivo ? ': ' + x.motivo : '')),
+            el('div', { class: 'emailbox' }, x.texto),
+            el('div', { class: 'linha' },
+              el('button', { class: 'prim', onclick: () => acao('wa-roteiro-aprovar', { id: x.id }, 'Aprovada: passa a valer agora') }, 'Aprovar'),
+              el('button', { onclick: () => acao('wa-roteiro-recusar', { id: x.id }, 'Recusada') }, 'Recusar')))),
+          el('details', {}, el('summary', {}, 'Escrever nova versão'), novo,
+            el('div', { class: 'linha' }, el('button', { class: 'prim', onclick: () => {
+              const t = novo.value.trim(); if (!t) return aviso('Escreva o texto');
+              acao('wa-roteiro-salvar', { etapa: et, texto: t }, 'Salva: passa a valer agora');
+            } }, 'Salvar e usar'))));
+      }),
+      el('div', { class: 'linha' }, el('button', { onclick: fecharFicha }, 'Fechar')));
+  }
+
   function blocoBusca(p) {
     const achados = p.emails_achados || [], naFila = /^na fila/.test(p.busca_email || '');
     const copiar = (t) => navigator.clipboard?.writeText(t).then(() => aviso('Copiado: ' + t), () => aviso(t, 6000));
@@ -479,6 +617,7 @@
   $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnEntrar').click(); });
   $('btnSair').addEventListener('click', () => sair());
   $('btnAtualizar').addEventListener('click', carregar);
+  $('btnRoteiro').addEventListener('click', abrirRoteiro);
   $('filtroPais').value = ['saude', 'mentor'].includes(localStorage.getItem('kanban_filtro_pais')) ? localStorage.getItem('kanban_filtro_pais') : 'todos';
   for (const id of ['filtroPais', 'soAtraso', 'verArquivo']) $(id).addEventListener('change', () => dados && desenhar());
   $('stAtraso').addEventListener('click', () => { $('soAtraso').checked = true; desenhar(); document.querySelector('[data-col=dm_enviada]')?.scrollIntoView({ inline: 'start', behavior: 'smooth' }); });
@@ -492,7 +631,7 @@
     if (!base) {
       const nomes = ['dr.sarahsmiles', 'jessicapark.derma', 'drmikechen.pt', 'dra.anaodonto', 'nurse.kelly.injects', 'dr.lisa.ortho', 'dermato.julia',
         'dr.ryan.dds', 'fisio.movimento', 'dr.amanda.md', 'nutri.carla', 'dr.james.chiro', 'dra.bia.derma', 'dr.emily.pt'];
-      const etapas = ['encontrado', 'encontrado', 'encontrado', 'encontrado', 'abordar', 'abordar', 'abordar', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'oportunidade', 'proposta', 'perdido'];
+      const etapas = ['encontrado', 'encontrado', 'encontrado', 'whatsapp', 'abordar', 'abordar', 'abordar', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'oportunidade', 'proposta', 'perdido'];
       base = nomes.map((u, i) => {
         const pais = /dra\.|dermato|fisio|nutri/.test(u) ? 'BR' : 'US';
         const atras = [0, 3, 1, 5][i % 4];
@@ -526,6 +665,10 @@
     }
     const card = (c) => {
       const x = structuredClone(c);
+      if (x.pais === 'BR' && ['encontrado', 'abordar'].includes(x.etapa)) { x.whatsapp = '5531998765432'; x.whatsapp_origem = 'página do link da bio'; }
+      if (x.pais === 'BR' && x.etapa === 'dm_enviada') { x.whatsapp = '5531998765432'; x.wa_estado = 'apresentado'; x.wa_estado_texto = 'o Filipe se apresentou e perguntou do link'; }
+      if (x.etapa === 'whatsapp') Object.assign(x, { whatsapp: '5531998765432', wa_estado: 'marcado', wa_nome: 'Dra. Ana', wa_nome_revisado: true,
+        wa_texto: 'Olá, Dra. Ana, tudo bem? Achei seu perfil no Instagram.', wa_liberado: 'liberado', wa_pode_enviar: true });
       if (x.etapa === 'dm_enviada') { x.ultimo_contato = dataDM(c._atras); x.dias_sem_resposta = c._atras; x.alerta = (c.canal === 'email' ? c.tentativas >= 3 && c._atras >= 5 : c._atras >= 2) || undefined; }
       else { delete x.max_tentativas; }
       delete x._atras; return x;
@@ -536,7 +679,8 @@
       const colunas = {}; for (const [k, v] of Object.entries(porEtapa)) colunas[k] = v.length;
       const estoque_por_pais = {};
       for (const c of porEtapa.encontrado || []) { const e = (estoque_por_pais[c.pais] = estoque_por_pais[c.pais] || { A: 0, B: 0 }); e[c.faixa]++; }
-      return { config: { dias_alerta: 2, max_tentativas: 3 }, paises: { ativos: ['BR'], padrao: 'BR' }, hoje, colunas, estoque_por_pais, cards: porEtapa };
+      return { config: { dias_alerta: 2, max_tentativas: 3 }, paises: { ativos: ['BR'], padrao: 'BR' }, hoje, colunas, estoque_por_pais, cards: porEtapa,
+               whatsapp: { limite_dia: 80, enviados_hoje: 3, liberados_hoje: 12, propostas: 1 } };
     }
     if (comando === 'perfil') return { perfis: [card(base.find((c) => String(c.id) === args.perfil))] };
     if (comando === 'perfil-mover') {
@@ -573,6 +717,14 @@
       c.busca_email = 'na fila do João desde ' + dataDM(0) + ' 10:00'; delete c.busca_email_onde;
       return { ok: true, perfil: c.usuario, na_fila: 1, aviso: 'o João busca na próxima rodada (de hora em hora); custo estimado de US$ 0,02 a 0,05' };
     }
+    if (comando === 'wa-roteiro') return { aprovadas: { abertura: { id: 1, texto: 'Olá, {{nome}}, tudo bem? Achei seu perfil no Instagram.', desde: '19/12' } },
+      propostas: [{ id: 2, etapa: 'apresentacao', texto: 'Prazer, sou o Fabiano! ... Posso te mandar um link rápido mostrando como funciona?', autor: 'filipe', motivo: 'mais curta', quando: '19/12 10:00' }],
+      etapas: { abertura: 'sua 1ª mensagem', apresentacao: 'o Filipe se apresenta', link: 'o Filipe manda o link', followup: 'se não responder em 6h' }, resultados: [] };
+    if (comando === 'wa-conversa') return { estado_texto: 'o Filipe se apresentou e perguntou do link', pode_pausar: true, mensagens: [
+      { de: 'voce', texto: 'Olá, Dra. Ana, tudo bem? Achei seu perfil no Instagram.', quando: '19/12 09:10' },
+      { de: 'entrada', texto: 'Oi! Tudo sim, quem fala?', quando: '19/12 09:40' },
+      { de: 'filipe', texto: 'Prazer, sou o Fabiano! ...', quando: '19/12 09:44' }] };
+    if (/^wa-/.test(comando)) return { ok: true };
     if (comando === 'email-aprovar') {
       const aprovados = [];
       for (const id of args.perfis) { const c = base.find((x) => String(x.id) === id); c.email_status = 'aprovado: entra no próximo envio'; aprovados.push({ id: c.id, nome: c.nome }); }
