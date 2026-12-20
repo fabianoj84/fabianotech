@@ -528,7 +528,8 @@
     return caixa;
   }
 
-  const NOME_ETAPA = { abertura: 'Sua 1ª mensagem', apresentacao: 'Apresentação (Filipe)', link: 'Link (Filipe)', followup: 'Follow-up (Filipe)' };
+  const NOME_ETAPA = { abertura: 'Sua 1ª mensagem', apresentacao: 'Apresentação para a profissional (Filipe)',
+    apresentacao_secretaria: 'Apresentação para a secretária (Filipe)', link: 'Link (desligado)', followup: 'Follow-up (Filipe)' };
   async function abrirRoteiro() {
     const caixa = $('fichaCaixa');
     caixa.replaceChildren(el('div', { class: 'vazio' }, 'Carregando…'));
@@ -542,8 +543,8 @@
     };
     caixa.replaceChildren(
       el('h3', {}, 'Roteiro do WhatsApp'),
-      el('div', { class: 'fonte' }, 'Use {{nome}} para o nome da clínica ou do profissional. Só a mensagem do link pode ter link. O Filipe só usa mensagens aprovadas aqui.'),
-      ...['abertura', 'apresentacao', 'link', 'followup'].map((et) => {
+      el('div', { class: 'fonte' }, 'Use {{nome}} para o nome da profissional ou da clínica. Sem links. O Filipe só usa mensagens aprovadas aqui; a resposta à apresentação vai direto para você.'),
+      ...['abertura', 'apresentacao', 'apresentacao_secretaria', 'followup', 'link'].filter((et) => et !== 'link' || (r.aprovadas || {}).link).map((et) => {
         const ap = (r.aprovadas || {})[et], props = (r.propostas || []).filter((x) => x.etapa === et);
         const novo = el('textarea', { placeholder: 'Escreva uma nova versão (substitui a atual assim que você salvar)' });
         const st = ap && res[ap.id] ? ` · enviada em ${res[ap.id].enviadas} conversa(s), ${res[ap.id].responderam} responderam` : '';
@@ -666,7 +667,7 @@
     const card = (c) => {
       const x = structuredClone(c);
       if (x.pais === 'BR' && ['encontrado', 'abordar'].includes(x.etapa)) { x.whatsapp = '5531998765432'; x.whatsapp_origem = 'página do link da bio'; }
-      if (x.pais === 'BR' && x.etapa === 'dm_enviada') { x.whatsapp = '5531998765432'; x.wa_estado = 'apresentado'; x.wa_estado_texto = 'o Filipe se apresentou e perguntou do link'; }
+      if (x.pais === 'BR' && x.etapa === 'dm_enviada') { x.whatsapp = '5531998765432'; x.wa_estado = 'apresentado'; x.wa_estado_texto = 'o Filipe se apresentou e fez a pergunta'; }
       if (x.etapa === 'whatsapp') Object.assign(x, { whatsapp: '5531998765432', wa_estado: 'marcado', wa_nome: 'Dra. Ana', wa_nome_revisado: true,
         wa_texto: 'Olá, Dra. Ana, tudo bem? Achei seu perfil no Instagram.', wa_liberado: 'liberado', wa_pode_enviar: true });
       if (x.etapa === 'dm_enviada') { x.ultimo_contato = dataDM(c._atras); x.dias_sem_resposta = c._atras; x.alerta = (c.canal === 'email' ? c.tentativas >= 3 && c._atras >= 5 : c._atras >= 2) || undefined; }
@@ -719,8 +720,8 @@
     }
     if (comando === 'wa-roteiro') return { aprovadas: { abertura: { id: 1, texto: 'Olá, {{nome}}, tudo bem? Achei seu perfil no Instagram.', desde: '19/12' } },
       propostas: [{ id: 2, etapa: 'apresentacao', texto: 'Prazer, sou o Fabiano! ... Posso te mandar um link rápido mostrando como funciona?', autor: 'filipe', motivo: 'mais curta', quando: '19/12 10:00' }],
-      etapas: { abertura: 'sua 1ª mensagem', apresentacao: 'o Filipe se apresenta', link: 'o Filipe manda o link', followup: 'se não responder em 6h' }, resultados: [] };
-    if (comando === 'wa-conversa') return { estado_texto: 'o Filipe se apresentou e perguntou do link', pode_pausar: true, mensagens: [
+      etapas: { abertura: 'sua 1ª mensagem', apresentacao: 'quando a profissional responde', apresentacao_secretaria: 'quando a secretária responde', followup: 'se não responder em 6h' }, resultados: [] };
+    if (comando === 'wa-conversa') return { estado_texto: 'o Filipe se apresentou e fez a pergunta', pode_pausar: true, mensagens: [
       { de: 'voce', texto: 'Olá, Dra. Ana, tudo bem? Achei seu perfil no Instagram.', quando: '19/12 09:10' },
       { de: 'entrada', texto: 'Oi! Tudo sim, quem fala?', quando: '19/12 09:40' },
       { de: 'filipe', texto: 'Prazer, sou o Fabiano! ...', quando: '19/12 09:44' }] };
