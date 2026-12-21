@@ -158,7 +158,7 @@
   const COLUNAS = [
     { id: 'encontrado', titulo: 'Estoque', dica: 'Escolha quem vai para a abordagem ou descarte.' },
     { id: 'abordar', titulo: 'Abordar', dica: 'Curta, comente e mande a DM, depois "Enviei DM". Precisa de mais contatos? Abra a ficha e peça "Buscar e-mails".' },
-    { id: 'whatsapp', titulo: 'WhatsApp', dica: 'Marcados hoje saem no próximo dia útil: até 80 por dia, liberados ao longo do dia. Toque em "Abrir WhatsApp", envie, e o card anda sozinho.' },
+    { id: 'whatsapp', titulo: 'WhatsApp', dica: 'Toque em "Abrir WhatsApp", envie a mensagem e o card anda sozinho para DM enviada. Até 80 por dia.' },
     { id: 'dm_enviada', titulo: 'DM enviada', dica: 'Instagram: alerta 2 dias após cada contato sem resposta, até 3 tentativas. E-mail: o André manda os follow-ups.' },
     { id: 'oportunidade', titulo: 'Oportunidade' },
     { id: 'proposta', titulo: 'Proposta (reunião)' },
@@ -339,10 +339,14 @@
     if (c.anuncia && linkBiblioteca(c.biblioteca_anuncios)) links.push(el('a', { href: c.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Anúncios'));
     if (linkMaps(m.url)) links.push(el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Maps'));
     if (aguardaAprovacao(c)) links.push(el('button', { class: 'prim', onclick: (e) => { e.stopPropagation(); abrirFicha(c.id, true); } }, 'Ver e aprovar e-mail'));
-    if (['encontrado', 'abordar'].includes(col.id) && temWa(c))
-      links.push(el('button', { title: 'Marcar para o WhatsApp (sai no próximo dia útil)', onclick: (e) => { e.stopPropagation(); mover([c.id], 'whatsapp'); } }, 'WhatsApp'));
-    if (COLS_WA_DIRETO.includes(col.id) && linkWa(c, false))
-      links.push(el('a', { class: 'wa', href: linkWa(c, false), target: '_blank', rel: 'noopener noreferrer', title: c.whatsapp ? foneBonito(c.whatsapp) : 'link de WhatsApp da bio',
+    // Estoque/Abordar: abre o WhatsApp já com a sua 1ª mensagem e registra o card (o Filipe acompanha a conversa)
+    if (['encontrado', 'abordar'].includes(col.id) && linkWa(c))
+      links.push(el('a', { class: 'wa', href: linkWa(c), target: '_blank', rel: 'noopener noreferrer',
+        title: (c.whatsapp ? foneBonito(c.whatsapp) + ' · ' : '') + 'abre o WhatsApp com a sua 1ª mensagem',
+        onclick: (e) => { e.stopPropagation(); if (!c.whatsapp && c.wa_texto) copiarTexto(c.wa_texto, 'Mensagem copiada: cole no WhatsApp'); mover([c.id], 'whatsapp'); } }, 'WhatsApp'));
+    // DM enviada: com a 1ª mensagem se ainda não houve conversa no WhatsApp; nas outras colunas só abre a conversa
+    if (COLS_WA_DIRETO.includes(col.id) && linkWa(c, col.id === 'dm_enviada' && !c.wa_conversa))
+      links.push(el('a', { class: 'wa', href: linkWa(c, col.id === 'dm_enviada' && !c.wa_conversa), target: '_blank', rel: 'noopener noreferrer', title: c.whatsapp ? foneBonito(c.whatsapp) : 'link de WhatsApp da bio',
         onclick: (e) => e.stopPropagation() }, 'WhatsApp'));
     if (col.id === 'whatsapp') {
       const lw = linkWa(c);
@@ -391,7 +395,7 @@
       const ign = r.ignorados || [];
       if (ign.length) aviso('Não feito: ' + ign.map((i) => `${i.perfil} (${i.motivo})`).join('\n'), 6000);
       else if (acao === 'followup') aviso(`Follow-up registrado (${ordinal((r.movidos[0] || {}).tentativas || 2)} tentativa)`);
-      else if (acao === 'whatsapp') aviso('Marcado para o WhatsApp: ' + (r.aviso || 'sai no próximo dia útil'), 5000);
+      else if (acao === 'whatsapp') aviso('Registrado: envie a mensagem no WhatsApp que abriu. O Filipe acompanha a resposta.', 5000);
       else if (acao !== 'nota') aviso('Feito');
       await carregar();
     } catch (e) {
