@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>Kanban de prospecção</title>
+<title>Parceiros · prospecção</title>
 <style>
   :root {
     --bg: #f4f5f7; --painel: #ffffff; --borda: #e2e5ea; --texto: #1d2330; --suave: #6b7280;
@@ -88,7 +88,7 @@
   .bandeira { font-size: 15px; line-height: 1; }
   .tentativas { color: var(--azul); letter-spacing: 1px; font-size: 12px; }
   .alertaBtn { background: var(--vermelho); border-color: var(--vermelho); color: #fff; font-weight: 600; }
-  #filtroPais { padding: 6px; border: 1px solid var(--borda); border-radius: 8px; background: var(--painel); }
+  .filtro, .lote input, .roteiro-etapa select { padding: 6px; border: 1px solid var(--borda); border-radius: 8px; background: var(--painel); }
   .acoes button.prim { background: var(--azul); border-color: var(--azul); color: #fff; }
   .oculto { display: none !important; }
   .tag.semsite { color: #fff; background: var(--verde); border-color: var(--verde); font-weight: 600; }
@@ -99,6 +99,8 @@
   .emailbox { white-space: pre-wrap; font: 13px/1.45 ui-monospace, Consolas, monospace; background: var(--bg); border: 1px solid var(--borda);
               border-radius: 8px; padding: 10px; margin-top: 8px; }
   .coluna .lote { margin: 0 12px 8px; font-size: 12px; }
+  .lote input { width: 56px; }
+  .fonte { color: var(--suave); font-size: 12px; }
   .tag.wa { color: #fff; background: #1fa855; border-color: #1fa855; }
   .tag.wa-sem { color: var(--suave); border-style: dashed; }
   .acoes a.wa, .linha a.wa { background: #1fa855; border-color: #1fa855; color: #fff; font-weight: 600; }
@@ -126,18 +128,15 @@
 </div>
 
 <header id="topo" class="oculto">
-  <h1>Kanban de prospecção</h1>
+  <h1>Parceiros</h1>
   <span id="stEstoque" class="grupo"></span>
-  <button id="stAtraso" class="alertaBtn oculto" title="Mostrar só as DMs sem resposta"></button>
+  <button id="stHoje" title="Mostrar só os toques de hoje"></button>
   <span id="stWa" class="stat"></span>
-  <button id="btnRoteiro" title="Mensagens do WhatsApp (sua e do Filipe)">Roteiro do WhatsApp</button>
+  <button id="btnRoteiro" title="Textos do WhatsApp, DM, e-mail e ligação">Mensagens</button>
   <span class="espaco"></span>
-  <select id="filtroPais" aria-label="Público">
-    <option value="todos">Todos os públicos</option>
-    <option value="saude">Saúde</option>
-    <option value="mentor">Mentores</option>
-  </select>
-  <label class="chk"><input type="checkbox" id="soAtraso"> Só sem resposta</label>
+  <select id="filtroTipo" class="filtro" aria-label="Tipo de parceiro"><option value="todos">Todos os tipos</option></select>
+  <select id="filtroCidade" class="filtro" aria-label="Cidade"><option value="todas">Todas as cidades</option></select>
+  <label class="chk"><input type="checkbox" id="soHoje"> Só os de hoje</label>
   <label class="chk"><input type="checkbox" id="verArquivo"> Arquivo</label>
   <button id="btnAtualizar">Atualizar</button>
   <button id="btnSair" title="Esquecer o token neste navegador">Sair</button>
@@ -156,27 +155,17 @@
   const CHAVE_TOKEN = 'kanban_instagram_token';
 
   const COLUNAS = [
-    { id: 'encontrado', titulo: 'Estoque', dica: 'Escolha quem vai para a abordagem ou descarte.' },
-    { id: 'abordar', titulo: 'Abordar', dica: 'Curta, comente e mande a DM, depois "Enviei DM". Precisa de mais contatos? Abra a ficha e peça "Buscar e-mails".' },
-    { id: 'whatsapp', titulo: 'WhatsApp', dica: 'Toque em "Abrir WhatsApp", envie a mensagem e o card anda sozinho para DM enviada. Até 80 por dia.' },
-    { id: 'dm_enviada', titulo: 'DM enviada', dica: 'Instagram: alerta 2 dias após cada contato sem resposta, até 3 tentativas. E-mail: o André manda os follow-ups.' },
-    { id: 'oportunidade', titulo: 'Oportunidade' },
-    { id: 'proposta', titulo: 'Proposta (reunião)' },
-    { id: 'fechado', titulo: 'Fechado' },
+    { id: 'encontrado', titulo: 'Estoque', dica: 'Parceiros A e B. Puxe quem vai para a abordagem ou descarte.' },
+    { id: 'abordar', titulo: 'Abordar', dica: 'Falta o 1º toque. O botão azul mostra o canal: WhatsApp, DM, e-mail ou ligação.' },
+    { id: 'cadencia', titulo: 'Em cadência', dica: 'Até 4 toques (dias 0, 2, 4 e 7), trocando de canal. Em vermelho: toque atrasado.' },
+    { id: 'conversando', titulo: 'Conversando', dica: 'Respondeu. WhatsApp e e-mail chegam aqui sozinhos.' },
+    { id: 'parceiro', titulo: 'Parceiro ativo' },
     { id: 'perdido', titulo: 'Perdido', arquivo: true },
     { id: 'descartado', titulo: 'Descartado', arquivo: true },
   ];
-  // botões rápidos de cada coluna: [texto, ação no banco, classe]
-  const RAPIDO = {
-    encontrado: [['Abordar', 'abordar', 'prim'], ['Descartar', 'descartado']],
-    abordar: [['Enviei DM', 'enviei_dm', 'prim']],
-    dm_enviada: [['Enviei follow-up', 'followup'], ['Oportunidade', 'oportunidade', 'prim'], ['Perdido', 'perdido']],
-    oportunidade: [['Proposta', 'proposta', 'prim'], ['Perdido', 'perdido']],
-    proposta: [['Fechou', 'fechado', 'prim'], ['Perdido', 'perdido']],
-    perdido: [['Voltou a falar', 'oportunidade']],
-  };
-  const BANDEIRA = { US: '🇺🇸', BR: '🇧🇷' };
-  const NOME_PAIS = { US: 'EUA', BR: 'Brasil' };
+  const CANAL = { whatsapp: 'WhatsApp', dm: 'DM', email: 'e-mail', ligacao: 'ligação' };
+  const TIPOS = { contador: 'Contador', dp_rh: 'DP/RH', corretor_seguros: 'Corretor de seguros', planejador: 'Planejador financeiro', consultor: 'Consultor empresarial' };
+  const CIDADES = ['BH', 'São Paulo', 'Curitiba'];
 
   const $ = (id) => document.getElementById(id);
   let dados = null, ocupado = false;
@@ -196,7 +185,7 @@
     return j;
   }
 
-  // ---------- texto e números ----------
+  // ---------- texto e links ----------
   function el(tag, attrs = {}, ...filhos) {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -208,26 +197,20 @@
   }
   const milhar = (n) => n == null ? '' : n >= 1000 ? (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : String(n);
   const linkSeguro = (u) => /^https:\/\/(www\.)?(instagram\.com|ig\.me)\//i.test(u || '') ? u : null;
-  const linkBiblioteca = (u) => /^https:\/\/www\.facebook\.com\/ads\/library\/\?[\w=&]+$/.test(u || '') ? u : null;
   const linkExterno = (u) => /^https?:\/\//i.test(u || '') ? u : null;
-  const linkMaps = (u) => /^https:\/\/(www\.)?google\.com\/maps\//i.test(u || '') ? u : null;
-  const linkFacebook = (u) => /^https:\/\/www\.facebook\.com\//i.test(u || '') ? u : null;
+  const linkMaps = (u) => /^https:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(u || '') ? u : null;
+  const linkTel = (u) => /^tel:\+?\d{8,15}$/.test(u || '') ? u : null;
   const temWa = (c) => !!(c.whatsapp || c.whatsapp_url);
-  // colunas em que o botão só abre a conversa no WhatsApp (sem mensagem pronta e sem o Filipe)
-  const COLS_WA_DIRETO = ['dm_enviada', 'oportunidade', 'proposta', 'fechado'];
-  // link que abre o WhatsApp do Fabiano na conversa com a clínica, já com a 1ª mensagem escrita
   const linkWa = (c, comTexto = true) => {
     if (/^55\d{10,11}$/.test(c.whatsapp || '')) return 'https://wa.me/' + c.whatsapp + (comTexto && c.wa_texto ? '?text=' + encodeURIComponent(c.wa_texto) : '');
     if (/^https:\/\/wa\.me\/(message\/[A-Za-z0-9]+|\d{10,15})$/.test(c.whatsapp_url || '')) return c.whatsapp_url;
     return null;
   };
-  const foneBonito = (n) => /^55(\d{2})(\d{4,5})(\d{4})$/.test(n || '') ? n.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : (n || '');
+  const foneBonito = (n) => /^\+?55(\d{2})(\d{4,5})(\d{4})$/.test(n || '') ? n.replace(/^\+?55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3') : (n || '');
   const copiarTexto = (t, msg) => navigator.clipboard?.writeText(t).then(() => aviso(msg || 'Copiado'), () => aviso(t, 8000));
-  const ehEmail = (c) => c.canal === 'email';
-  const aguardaAprovacao = (c) => ehEmail(c) && c.etapa === 'abordar' && /aguardando/.test(c.email_status || '');
-  const titulo = (c) => c.usuario || c.nome || ('#' + c.id);
+  const titulo = (c) => c.nome || c.usuario || ('#' + c.id);
   const tituloDe = (id) => (COLUNAS.find((x) => x.id === id) || {}).titulo || id || '—';
-  const ordinal = (n) => n + 'ª';
+  const pare = (fn) => (e) => { e.stopPropagation(); fn(e); };
 
   function aviso(msg, ms = 3500) {
     const t = $('toast'); t.textContent = msg; t.style.display = 'block';
@@ -236,9 +219,7 @@
 
   // ---------- quadro ----------
   async function carregar() {
-    try {
-      dados = await chamar('painel');
-    } catch (e) {
+    try { dados = await chamar('painel'); } catch (e) {
       if (/token/i.test(e.message)) return sair(e.message);
       return aviso('Não consegui carregar: ' + e.message, 6000);
     }
@@ -246,40 +227,37 @@
   }
 
   function desenhar() {
-    const cards = dados.cards || {}, est = dados.estoque_por_pais || {};
-    const filtro = $('filtroPais').value;
-    localStorage.setItem('kanban_filtro_pais', filtro);
-    const passa = (c) => filtro === 'todos' || (filtro === 'mentor' ? c.segmento === 'mentor' : c.segmento !== 'mentor');
-    const ativos = ((dados.paises || {}).ativos || []).map((p) => NOME_PAIS[p] || p).join(' e ');
-    $('stEstoque').replaceChildren(...['US', 'BR'].filter((p) => est[p]).map((p) =>
-      el('span', { class: 'stat' }, BANDEIRA[p] + ' ', el('b', {}, (est[p].A || 0)), ' A · ', el('b', {}, (est[p].B || 0)), ' B ')),
-      el('span', { class: 'stat' }, 'Instagram: ', el('b', {}, ativos || '—')),
-      ...((dados.colunas || {}).investigar ? [el('span', { class: 'stat', title: 'Consultórios dos EUA que o João ainda está investigando' }, '🇺🇸 investigando: ', el('b', {}, dados.colunas.investigar))] : []));
-    const atrasados = (cards.dm_enviada || []).filter((c) => c.alerta && passa(c)).length;
-    $('stAtraso').textContent = atrasados ? `${atrasados} sem resposta` : '';
-    $('stAtraso').classList.toggle('oculto', !atrasados);
+    const cards = dados.cards || {}, cols = dados.colunas || {};
+    const fTipo = $('filtroTipo').value, fCidade = $('filtroCidade').value;
+    localStorage.setItem('kanban_filtro_tipo', fTipo); localStorage.setItem('kanban_filtro_cidade', fCidade);
+    const passa = (c) => (fTipo === 'todos' || c.tipo_parceiro === fTipo) && (fCidade === 'todas' || c.cidade === fCidade);
+    const hoje = [...(cards.abordar || []), ...(cards.cadencia || [])].filter((c) => c.vence_hoje && passa(c));
+    const atrasados = hoje.filter((c) => c.atrasado).length;
+    $('stEstoque').replaceChildren(el('span', { class: 'stat' }, 'Estoque: ', el('b', {}, String(cols.encontrado || 0))),
+      el('span', { class: 'stat' }, 'Em cadência: ', el('b', {}, String(cols.cadencia || 0))),
+      el('span', { class: 'stat' }, 'Parceiros: ', el('b', {}, String(cols.parceiro || 0))));
+    $('stHoje').textContent = hoje.length ? `Hoje: ${hoje.length} toque${hoje.length > 1 ? 's' : ''}` + (atrasados ? ` (${atrasados} atrasado${atrasados > 1 ? 's' : ''})` : '') : 'Hoje: nada';
+    $('stHoje').classList.toggle('alertaBtn', !!atrasados);
     const wa = dados.whatsapp || {};
-    $('stWa').replaceChildren(...(wa.limite_dia ? ['WhatsApp hoje: ', el('b', {}, String(wa.enviados_hoje || 0)), ` de ${Math.min(wa.limite_dia, Math.max(wa.liberados_hoje || 0, wa.enviados_hoje || 0)) || 0}`] : []));
-    $('btnRoteiro').textContent = 'Roteiro do WhatsApp' + (wa.propostas ? ` (${wa.propostas} para aprovar)` : '');
-    $('btnRoteiro').classList.toggle('prim', !!wa.propostas);
-    const soAtraso = $('soAtraso').checked, arquivo = $('verArquivo').checked;
+    $('stWa').replaceChildren(...(wa.limite_dia ? ['WhatsApp hoje: ', el('b', {}, String(wa.enviados_hoje || 0)), ` de ${wa.limite_dia}`] : []));
+    const pend = dados.textos_pendentes || 0;
+    $('btnRoteiro').textContent = 'Mensagens' + (pend ? ` (${pend} para aprovar)` : '');
+    $('btnRoteiro').classList.toggle('prim', !!pend);
+    const soHoje = $('soHoje').checked, arquivo = $('verArquivo').checked;
     const quadro = $('quadro'), rolagem = quadro.scrollLeft;
     quadro.replaceChildren();
     for (const col of COLUNAS) {
       if (col.arquivo && !arquivo) continue;
       let lista = (cards[col.id] || []).filter(passa);
-      if (col.id === 'dm_enviada') {
-        lista = lista.slice().sort((a, b) => (b.alerta ? 1 : 0) - (a.alerta ? 1 : 0) || (b.dias_sem_resposta || 0) - (a.dias_sem_resposta || 0));
-        if (soAtraso) lista = lista.filter((c) => c.alerta);
-      }
-      const total = filtro === 'todos' ? ((dados.colunas || {})[col.id] || 0) : lista.length;
-      const caixa = el('div', { class: 'cards' }, lista.length ? lista.map((c) => cartao(c, col)) : el('div', { class: 'vazio' }, 'Nada aqui'));
-      const paraAprovar = col.id === 'abordar' ? lista.filter(aguardaAprovacao) : [];
+      if (soHoje && ['abordar', 'cadencia'].includes(col.id)) lista = lista.filter((c) => c.vence_hoje);
+      if (col.id === 'cadencia') lista = lista.slice().sort((a, b) => (b.atrasado ? 1 : 0) - (a.atrasado ? 1 : 0) || (b.vence_hoje ? 1 : 0) - (a.vence_hoje ? 1 : 0));
+      const total = cols[col.id] || 0;
+      const filtrado = fTipo !== 'todos' || fCidade !== 'todas' || soHoje;
       const coluna = el('section', { class: 'coluna', 'data-col': col.id },
-        el('h2', {}, col.titulo, el('small', {}, total > lista.length ? `${lista.length} de ${total}` : String(lista.length))),
+        el('h2', {}, col.titulo, el('small', {}, !filtrado && total > lista.length ? `${lista.length} de ${total}` : String(lista.length))),
         col.dica ? el('div', { class: 'dica' }, col.dica) : null,
-        paraAprovar.length > 1 ? el('button', { class: 'lote prim', onclick: () => aprovarEmails(paraAprovar) }, `Aprovar os ${paraAprovar.length} e-mails`) : null,
-        caixa);
+        col.id === 'encontrado' ? blocoPuxar(fTipo, fCidade) : null,
+        el('div', { class: 'cards' }, lista.length ? lista.map((c) => cartao(c, col)) : el('div', { class: 'vazio' }, 'Nada aqui')));
       coluna.addEventListener('dragover', (e) => { e.preventDefault(); coluna.classList.add('alvo'); });
       coluna.addEventListener('dragleave', () => coluna.classList.remove('alvo'));
       coluna.addEventListener('drop', (e) => {
@@ -292,92 +270,119 @@
     quadro.scrollLeft = rolagem;
   }
 
+  function blocoPuxar(fTipo, fCidade) {
+    const n = el('input', { type: 'number', min: '1', max: '30', value: '10', 'aria-label': 'Quantos puxar' });
+    const desc = [fTipo !== 'todos' ? TIPOS[fTipo] : null, fCidade !== 'todas' ? fCidade : null].filter(Boolean).join(', ');
+    return el('div', { class: 'lote grupo' }, n, el('button', { class: 'prim', onclick: async () => {
+      if (ocupado) return; ocupado = true;
+      try {
+        const r = await chamar('puxar', { quantidade: Number(n.value) || 10, ...(fTipo !== 'todos' ? { tipo: fTipo } : {}), ...(fCidade !== 'todas' ? { cidade: fCidade } : {}) });
+        aviso(`${r.puxados} para Abordar`);
+        await carregar();
+      } catch (e) { aviso('Erro: ' + e.message, 6000); } finally { ocupado = false; }
+    } }, 'Puxar para Abordar' + (desc ? ` (${desc})` : '')));
+  }
+
   function bolinhas(c) {
-    const max = c.max_tentativas || 3, n = c.tentativas || 0;
-    return el('span', { class: 'tentativas', title: `${n} de ${max} tentativas` }, '●'.repeat(n) + '○'.repeat(Math.max(0, max - n)));
+    const max = c.max_toques || 4, n = c.toques_feitos || 0;
+    return el('span', { class: 'tentativas', title: `${n} de ${max} toques` }, '●'.repeat(n) + '○'.repeat(Math.max(0, max - n)));
+  }
+
+  // botão do próximo toque, conforme o canal sugerido pelo banco
+  function botaoToque(c) {
+    const canal = c.proximo_canal, sai = [];
+    if (!canal) return sai;
+    if (canal === 'whatsapp') {
+      const lw = linkWa(c);
+      if (lw) sai.push(el('a', { class: 'wa', href: lw, target: '_blank', rel: 'noopener noreferrer',
+        title: (c.whatsapp ? foneBonito(c.whatsapp) + ' · ' : '') + 'abre o WhatsApp com a mensagem; o toque conta sozinho quando ela sai',
+        onclick: (e) => { e.stopPropagation(); if (!c.whatsapp && c.wa_texto) copiarTexto(c.wa_texto, 'Mensagem copiada: cole no WhatsApp'); if (!c.wa_conversa) mover([c.id], 'whatsapp', null, true); } },
+        'WhatsApp'));
+    } else if (canal === 'dm') {
+      if (linkSeguro(c.abrir_dm)) sai.push(el('a', { href: c.abrir_dm, target: '_blank', rel: 'noopener noreferrer',
+        onclick: (e) => { e.stopPropagation(); if (c.texto_toque) copiarTexto(c.texto_toque, 'Texto da DM copiado'); } }, 'Abrir DM'));
+      sai.push(el('button', { class: 'prim', onclick: pare(() => toque(c, 'dm')) }, 'Enviei DM'));
+    } else if (canal === 'email') {
+      if (c.email_fila && c.email_fila.status === 'aprovado') sai.push(el('span', { class: 'tag email' }, 'e-mail na fila'));
+      else if (c.email_texto_ok) sai.push(el('button', { class: 'prim', title: c.email || '', onclick: pare(() => toque(c, 'email')) }, 'Mandar e-mail'));
+      else sai.push(el('span', { class: 'tag atrasado', title: 'Aprove os e-mails em Mensagens' }, 'falta texto de e-mail'));
+    } else if (canal === 'ligacao') {
+      if (linkTel(c.tel_link)) sai.push(el('a', { href: c.tel_link, onclick: (e) => { e.stopPropagation(); if (c.texto_toque) copiarTexto(c.texto_toque, 'Roteiro copiado'); } }, 'Ligar'));
+      sai.push(el('button', { onclick: pare(() => toque(c, 'ligacao')) }, 'Não atendeu'));
+      sai.push(el('button', { class: 'prim', onclick: pare(() => toque(c, 'ligacao', true)) }, 'Atendeu'));
+    }
+    return sai;
+  }
+
+  // menu com todos os registros possíveis (outro canal, respondeu)
+  function menuRegistrar(c, col) {
+    const ops = [];
+    const canais = c.canais || [];
+    if (['abordar', 'cadencia', 'encontrado'].includes(col.id)) {
+      if (canais.includes('whatsapp')) ops.push(['t:whatsapp', 'Mandei WhatsApp']);
+      if (canais.includes('dm')) ops.push(['t:dm', 'Mandei DM']);
+      if (canais.includes('email')) ops.push(['t:email', 'Mandar e-mail agora']);
+      if (canais.includes('ligacao')) ops.push(['t:ligacao', 'Liguei (não atendeu)']);
+    }
+    if (['abordar', 'cadencia'].includes(col.id)) {
+      ops.push(['r:dm', 'Respondeu na DM'], ['r:ligacao', 'Atendeu a ligação'], ['r:whatsapp', 'Respondeu no WhatsApp'], ['r:email', 'Respondeu o e-mail']);
+    }
+    if (!ops.length) return null;
+    return el('select', { 'aria-label': 'Registrar', onclick: (e) => e.stopPropagation(),
+      onchange: (e) => { const v = e.target.value; e.target.value = ''; if (!v) return;
+        const [k, canal] = v.split(':');
+        if (k === 't') toque(c, canal); else mover([c.id], 'respondeu', null, false, canal); } },
+      el('option', { value: '' }, 'Registrar…'), ops.map(([v, t]) => el('option', { value: v }, t)));
   }
 
   function cartao(c, col) {
     const tags = [], m = c.maps || {};
     if (c.origem === 'maps') {
-      if (m.sem_site) tags.push(el('span', { class: 'tag semsite' }, 'sem site'));
-      if (m.cidade) tags.push(el('span', { class: 'tag' }, m.cidade));
+      tags.push(el('span', { class: 'tag' }, 'Maps'));
       if (m.nota != null || m.avaliacoes != null) tags.push(el('span', { class: 'tag' }, `★ ${m.nota ?? '—'} (${m.avaliacoes ?? 0})`));
-      if (m.fotos != null && m.fotos < 15) tags.push(el('span', { class: 'tag' }, `${m.fotos} fotos`));
-      if (m.nao_reivindicado) tags.push(el('span', { class: 'tag forte' }, 'perfil não reivindicado'));
-      tags.push(el('span', { class: 'tag email' }, ehEmail(c) ? 'e-mail' : 'Instagram'));
-      if (c.email_status && col.id !== 'dm_enviada') tags.push(el('span', { class: 'tag' + (aguardaAprovacao(c) ? ' hoje' : '') }, c.email_status));
+    } else if (c.seguidores != null) tags.push(el('span', { class: 'tag' + (c.seguidores <= 20000 ? ' forte' : '') }, milhar(c.seguidores) + ' seguidores'));
+    for (const k of c.canais || []) tags.push(el('span', { class: 'tag' + (k === 'whatsapp' ? ' wa' : k === 'email' ? ' email' : '') }, CANAL[k]));
+    if (!temWa(c) && c.whatsapp_busca && ['encontrado', 'abordar'].includes(col.id)) tags.push(el('span', { class: 'tag wa-sem' }, c.whatsapp_busca));
+    if (col.id === 'cadencia' || col.id === 'abordar') {
+      if (c.encerra_em) tags.push(el('span', { class: 'tag' }, `4 toques feitos · vai para Perdido em ${c.encerra_em}`));
+      else if (c.proximo_canal) tags.push(el('span', { class: 'tag' + (c.atrasado ? ' atrasado' : c.vence_hoje ? ' hoje' : '') },
+        `${(c.toques_feitos || 0) + 1}º toque: ${CANAL[c.proximo_canal]}` + (col.id === 'cadencia' && c.proximo_em ? (c.atrasado ? ` (era ${c.proximo_em})` : c.vence_hoje ? ' hoje' : ` em ${c.proximo_em}`) : '')));
+      else tags.push(el('span', { class: 'tag atrasado' }, 'sem canal disponível'));
     }
-    if (c.segmento === 'mentor') tags.push(el('span', { class: 'tag' }, 'mentor'));
-    if (['encontrado', 'abordar'].includes(col.id)) {
-      if (temWa(c)) tags.push(el('span', { class: 'tag wa', title: c.whatsapp_origem || '' }, 'WhatsApp'));
-      else if (c.whatsapp_busca) tags.push(el('span', { class: 'tag wa-sem' }, c.whatsapp_busca));
-    }
-    if (col.id === 'whatsapp') {
-      tags.push(el('span', { class: 'tag' + (c.wa_pode_enviar ? ' hoje' : '') }, c.wa_liberado || ''));
-      if (!c.wa_nome) tags.push(el('span', { class: 'tag atrasado' }, 'falta o nome: abra a ficha'));
-      else if (c.wa_nome_revisado === false) tags.push(el('span', { class: 'tag' }, 'nome ainda não revisado'));
-    } else if (c.wa_estado) tags.push(el('span', { class: 'tag wa' + (c.wa_atencao ? ' atrasado' : '') }, 'WhatsApp: ' + c.wa_estado_texto));
-    else if (COLS_WA_DIRETO.includes(col.id) && !temWa(c) && c.whatsapp_busca) tags.push(el('span', { class: 'tag wa-sem' }, c.whatsapp_busca));
+    if (c.wa_estado) tags.push(el('span', { class: 'tag wa' + (c.wa_atencao ? ' atrasado' : '') }, 'WhatsApp: ' + c.wa_estado_texto));
+    if (c.email_fila && col.id !== 'encontrado') tags.push(el('span', { class: 'tag email' }, `e-mail ${c.email_fila.etapa}: ${c.email_fila.status === 'enviado' ? 'enviado ' + (c.email_fila.quando || '') : c.email_fila.status === 'aprovado' ? 'na fila' : 'cancelado'}`));
     const nAchados = (c.emails_achados || []).length;
     if (/^na fila/.test(c.busca_email || '')) tags.push(el('span', { class: 'tag email' }, '✉ buscando e-mails'));
-    else if (nAchados) tags.push(el('span', { class: 'tag email' }, `✉ ${nAchados} e-mail${nAchados > 1 ? 's' : ''}`));
-    if (c.seguidores != null) tags.push(el('span', { class: 'tag' }, milhar(c.seguidores) + ' seguidores'));
-    if (c.anuncia) tags.push(el('span', { class: 'tag forte' }, c.anuncio_leva_para_conversa ? 'anuncia → conversa' : 'anuncia'));
-    if (col.id === 'dm_enviada') {
-      const d = c.dias_sem_resposta || 0;
-      tags.push(el('span', { class: 'tag' + (c.alerta ? ' atrasado' : '') },
-        `${ordinal(c.tentativas || 1)} ${ehEmail(c) ? 'e-mail' : 'tentativa'} em ${c.ultimo_contato || '—'}` + (c.alerta ? ` · ${d} dias sem resposta` : '')));
-      if (ehEmail(c) && c.email_status) tags.push(el('span', { class: 'tag' }, c.email_status));
-    } else if (c.na_etapa_desde && col.id !== 'encontrado') tags.push(el('span', { class: 'tag' }, 'desde ' + c.na_etapa_desde.slice(0, 5)));
+    else if (nAchados > 1) tags.push(el('span', { class: 'tag email' }, `✉ ${nAchados} e-mails`));
 
     const links = [];
-    if (col.id === 'abordar' && linkSeguro(c.post_recente)) links.push(el('a', { href: c.post_recente, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post'));
-    if (['abordar', 'dm_enviada', 'oportunidade', 'proposta'].includes(col.id) && linkSeguro(c.abrir_dm))
-      links.push(el('a', { href: c.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM'));
+    if (['abordar', 'cadencia'].includes(col.id)) links.push(...botaoToque(c));
+    if (['conversando', 'parceiro'].includes(col.id) && linkWa(c, false))
+      links.push(el('a', { class: 'wa', href: linkWa(c, false), target: '_blank', rel: 'noopener noreferrer', onclick: (e) => e.stopPropagation() }, 'WhatsApp'));
+    if (['conversando', 'parceiro'].includes(col.id) && linkSeguro(c.abrir_dm)) links.push(el('a', { href: c.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'DM'));
     if (linkSeguro(c.perfil)) links.push(el('a', { href: c.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Perfil'));
-    if (c.anuncia && linkBiblioteca(c.biblioteca_anuncios)) links.push(el('a', { href: c.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Anúncios'));
     if (linkMaps(m.url)) links.push(el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Maps'));
-    if (aguardaAprovacao(c)) links.push(el('button', { class: 'prim', onclick: (e) => { e.stopPropagation(); abrirFicha(c.id, true); } }, 'Ver e aprovar e-mail'));
-    // Estoque/Abordar: abre o WhatsApp já com a sua 1ª mensagem e registra o card (o Filipe acompanha a conversa)
-    if (['encontrado', 'abordar'].includes(col.id) && linkWa(c))
-      links.push(el('a', { class: 'wa', href: linkWa(c), target: '_blank', rel: 'noopener noreferrer',
-        title: (c.whatsapp ? foneBonito(c.whatsapp) + ' · ' : '') + 'abre o WhatsApp com a sua 1ª mensagem',
-        onclick: (e) => { e.stopPropagation(); if (!c.whatsapp && c.wa_texto) copiarTexto(c.wa_texto, 'Mensagem copiada: cole no WhatsApp'); mover([c.id], 'whatsapp'); } }, 'WhatsApp'));
-    // DM enviada: com a 1ª mensagem se ainda não houve conversa no WhatsApp; nas outras colunas só abre a conversa
-    if (COLS_WA_DIRETO.includes(col.id) && linkWa(c, col.id === 'dm_enviada' && !c.wa_conversa))
-      links.push(el('a', { class: 'wa', href: linkWa(c, col.id === 'dm_enviada' && !c.wa_conversa), target: '_blank', rel: 'noopener noreferrer', title: c.whatsapp ? foneBonito(c.whatsapp) : 'link de WhatsApp da bio',
-        onclick: (e) => e.stopPropagation() }, 'WhatsApp'));
-    if (col.id === 'whatsapp') {
-      const lw = linkWa(c);
-      if (c.wa_pode_enviar && lw) {
-        links.push(el('a', { class: 'wa', href: lw, target: '_blank', rel: 'noopener noreferrer',
-          onclick: (e) => { e.stopPropagation(); if (!c.whatsapp && c.wa_texto) copiarTexto(c.wa_texto, 'Mensagem copiada: cole no WhatsApp'); } }, 'Abrir WhatsApp'));
-        if (!c.whatsapp && c.wa_texto) links.push(el('button', { onclick: (e) => { e.stopPropagation(); copiarTexto(c.wa_texto, 'Mensagem copiada'); } }, 'Copiar mensagem'));
-        links.push(el('button', { title: 'Use se o card não andar sozinho depois de enviar', onclick: (e) => { e.stopPropagation(); waAcao('wa-enviei', c.id, 'Registrado: aguardando a clínica'); } }, 'Enviei'));
-      }
-    }
 
-    const botoes = (RAPIDO[col.id] || [])
-      .filter(([, acao]) => acao !== 'followup' || (c.tentativas || 0) < (c.max_tentativas || 3))
-      .filter(([, acao]) => !(ehEmail(c) && ['enviei_dm', 'followup'].includes(acao)))
-      .map(([texto, acao, cls]) => el('button', { class: cls, onclick: (e) => { e.stopPropagation(); mover([c.id], acao); } }, texto));
-
+    const RAPIDO = {
+      encontrado: [['Abordar', 'abordar', 'prim'], ['Descartar', 'descartado']],
+      conversando: [['Virou parceiro', 'parceiro', 'prim'], ['Perdido', 'perdido']],
+      perdido: [['Voltou a falar', 'conversando']],
+    };
+    const botoes = (RAPIDO[col.id] || []).map(([texto, acao, cls]) => el('button', { class: cls, onclick: pare(() => mover([c.id], acao)) }, texto));
     const sel = el('select', { 'aria-label': 'Mover para', onclick: (e) => e.stopPropagation(),
       onchange: (e) => { if (e.target.value) mover([c.id], e.target.value); } },
       el('option', { value: '' }, 'Mover…'),
-      COLUNAS.filter((x) => x.id !== col.id && !(ehEmail(c) && x.id === 'dm_enviada')).map((x) => el('option', { value: x.id }, x.titulo)));
+      COLUNAS.filter((x) => x.id !== col.id && x.id !== 'cadencia').map((x) => el('option', { value: x.id }, x.titulo)));
 
-    const card = el('article', { class: 'card' + (c.alerta ? ' alerta' : ''), draggable: 'true', 'data-id': c.id, tabindex: '0' },
+    const card = el('article', { class: 'card' + (c.atrasado ? ' alerta' : ''), draggable: 'true', 'data-id': c.id, tabindex: '0' },
       el('div', { class: 'topo' },
-        c.pais ? el('span', { class: 'bandeira', title: NOME_PAIS[c.pais] || c.pais }, BANDEIRA[c.pais] || c.pais) : null,
         el('span', { class: 'usuario' }, titulo(c)),
-        col.id === 'dm_enviada' ? bolinhas(c) : null,
+        ['cadencia', 'abordar'].includes(col.id) ? bolinhas(c) : null,
         c.faixa ? el('span', { class: 'selo ' + c.faixa }, c.faixa) : null),
-      c.nome && c.usuario ? el('div', { class: 'nome' }, c.nome) : (m.categoria ? el('div', { class: 'nome' }, m.categoria) : null),
+      el('div', { class: 'nome' }, [c.tipo_texto, c.cidade || m.cidade, c.nome && c.usuario ? c.usuario : null].filter(Boolean).join(' · ')),
       el('div', { class: 'tags' }, tags),
       c.nota ? el('div', { class: 'nota' }, c.nota) : null,
-      el('div', { class: 'acoes' }, links, botoes, sel));
+      el('div', { class: 'acoes' }, links, botoes, menuRegistrar(c, col), sel));
     card.addEventListener('dragstart', (e) => {
       e.dataTransfer.setData('text/plain', String(c.id)); e.dataTransfer.setData('application/x-coluna', col.id); card.classList.add('esperando');
     });
@@ -387,15 +392,21 @@
     return card;
   }
 
-  async function mover(ids, acao, nota) {
+  async function toque(c, canal, atendeu) {
+    await mover([c.id], 'toque', null, false, canal);
+    if (atendeu) await mover([c.id], 'respondeu', 'atendeu a ligação', false, 'ligacao');
+  }
+
+  async function mover(ids, acao, nota, calado, canal) {
     if (ocupado) return;
     ocupado = true;
     try {
-      const r = await chamar('perfil-mover', { acao, perfis: ids.map(String), ...(nota ? { nota } : {}) });
-      const ign = r.ignorados || [];
+      const r = await chamar('perfil-mover', { acao, perfis: ids.map(String), ...(nota ? { nota } : {}), ...(canal ? { canal } : {}) });
+      const ign = r.ignorados || [], mov = r.movidos || [];
       if (ign.length) aviso('Não feito: ' + ign.map((i) => `${i.perfil} (${i.motivo})`).join('\n'), 6000);
-      else if (acao === 'followup') aviso(`Follow-up registrado (${ordinal((r.movidos[0] || {}).tentativas || 2)} tentativa)`);
-      else if (acao === 'whatsapp') aviso('Registrado: envie a mensagem no WhatsApp que abriu. O Filipe acompanha a resposta.', 5000);
+      else if (acao === 'toque') aviso(mov[0] && mov[0].aviso ? mov[0].aviso : `Registrado: ${(mov[0] || {}).toque || ''}º toque (${CANAL[canal] || ''})`, 4000);
+      else if (acao === 'whatsapp') { if (!calado) aviso('Envie a mensagem no WhatsApp que abriu: o toque conta sozinho.', 5000); }
+      else if (acao === 'respondeu') aviso('Foi para Conversando');
       else if (acao !== 'nota') aviso('Feito');
       await carregar();
     } catch (e) {
@@ -403,20 +414,8 @@
     } finally { ocupado = false; }
   }
 
-  async function aprovarEmails(cards) {
-    if (ocupado) return;
-    if (!confirm(`Aprovar ${cards.length} e-mail(s)? O André envia o primeiro e-mail de cada um no próximo horário de envio, e os follow-ups depois, no mesmo fio.`)) return;
-    ocupado = true;
-    try {
-      const r = await chamar('email-aprovar', { perfis: cards.map((c) => String(c.id)) });
-      const rec = r.recusados || [];
-      aviso(`${(r.aprovados || []).length} aprovado(s)` + (rec.length ? '\nNão aprovados: ' + rec.map((x) => `${x.perfil} (${x.motivo})`).join('\n') : ''), rec.length ? 7000 : 3500);
-      await carregar();
-    } catch (e) { aviso('Erro: ' + e.message, 6000); } finally { ocupado = false; }
-  }
-
   // ---------- ficha ----------
-  async function abrirFicha(id, focoEmail) {
+  async function abrirFicha(id) {
     const caixa = $('fichaCaixa');
     caixa.replaceChildren(el('div', { class: 'vazio' }, 'Carregando…'));
     $('ficha').style.display = 'flex';
@@ -424,71 +423,53 @@
     try { p = ((await chamar('perfil', { perfil: String(id) })).perfis || [])[0]; } catch (e) { p = null; }
     if (!p) { caixa.replaceChildren(el('div', { class: 'erro' }, 'Não encontrei este perfil.'), el('button', { onclick: fecharFicha }, 'Fechar')); return; }
     const linha = (rot, val) => val === undefined || val === null || val === '' ? [] : [el('dt', {}, rot), el('dd', {}, val)];
-    const bio = linkExterno(p.link_bio);
-    const nota = el('textarea', { placeholder: 'Ex.: respondeu pedindo preço da IA' });
-    const podeFollow = p.etapa === 'dm_enviada' && (p.tentativas || 0) < (p.max_tentativas || 3) && !ehEmail(p);
-    const m = p.maps || {};
-    const site = linkExterno(m.site), fb = linkFacebook(m.facebook);
-    const caixaEmail = el('div', {});
-    const caixaBusca = p.origem === 'maps' ? null : blocoBusca(p);
-    if (ehEmail(p) && ['abordar', 'dm_enviada'].includes(p.etapa)) {
-      chamar('email-previa', { perfil: p.id }).then((v) => {
-        caixaEmail.replaceChildren(
-          el('h4', {}, p.etapa === 'abordar' ? 'E-mail que será enviado' : `Próximo e-mail (${v.etapa}º)`),
-          v.pendencia ? el('div', { class: 'erro' }, 'Ainda não dá para enviar: ' + v.pendencia)
-            : el('div', { class: 'emailbox' }, `Para: ${v.para}\nAssunto: ${v.assunto}\n\n${v.corpo}`),
-          aguardaAprovacao(p) && !v.pendencia ? el('div', { class: 'linha' }, el('button', { class: 'prim', onclick: async () => { await aprovarEmails([p]); abrirFicha(p.id); } }, 'Aprovar este e-mail')) : null);
-        if (focoEmail) caixaEmail.scrollIntoView({ behavior: 'smooth' });
-      }).catch((e) => caixaEmail.replaceChildren(el('div', { class: 'erro' }, 'Não consegui montar a prévia: ' + e.message)));
-    }
-    caixa.replaceChildren(
-      el('h3', {}, p.pais ? (BANDEIRA[p.pais] || p.pais) + ' ' : '', titulo(p), ' ', p.faixa ? el('span', { class: 'selo ' + p.faixa }, p.faixa) : null),
-      el('div', { class: 'nome' }, p.usuario ? (p.nome || '') : (m.categoria || '')),
+    const bio = linkExterno(p.link_bio), m = p.maps || {}, site = linkExterno(m.site);
+    const nota = el('textarea', { placeholder: 'Ex.: atende 40 empresas do Simples; ligar quinta' });
+    const toques = (p.toques || []).map((t) => `${t.n}º ${CANAL[t.canal]} em ${t.quando}` + (t.nota ? ` · ${t.nota}` : '')).join('\n');
+    caixa.replaceChildren(el('div', {},
+      el('h3', {}, titulo(p), ' ', p.faixa ? el('span', { class: 'selo ' + p.faixa }, p.faixa) : null),
+      el('div', { class: 'nome' }, [p.tipo_texto, p.cidade, p.nome && p.usuario ? p.usuario : null].filter(Boolean).join(' · ')),
       el('dl', {},
         linha('Etapa', tituloDe(p.etapa)),
-        linha('Origem', p.origem === 'maps' ? 'Google Maps (EUA)' : null),
-        linha('Canal', p.origem === 'maps' ? (ehEmail(p) ? 'e-mail (o André envia)' : 'Instagram (você manda a DM)') : null),
+        linha('Origem', p.origem === 'maps' ? 'Google Maps' : 'Instagram'),
+        linha('Busca', p.busca),
+        linha('Canais', (p.canais || []).map((k) => CANAL[k]).join(', ') || 'nenhum'),
+        linha('Telefone', p.telefone ? (linkTel(p.tel_link) ? el('a', { href: p.tel_link }, foneBonito(p.telefone)) : p.telefone) : null),
         linha('E-mail', p.email),
-        linha('Situação do e-mail', p.email_status),
-        linha('Cidade', m.cidade ? m.cidade + (m.porte_cidade ? ` (cidade ${m.porte_cidade === 'grande' ? 'grande' : 'média'})` : '') : null),
-        linha('Busca', m.busca),
-        linha('Site', m.sem_site ? 'não tem' : (site ? el('a', { href: site, target: '_blank', rel: 'noopener noreferrer nofollow' }, site.replace(/^https?:\/\//, '').slice(0, 60)) : null)),
-        linha('Google', p.origem === 'maps' ? `★ ${m.nota ?? '—'} · ${m.avaliacoes ?? 0} avaliações · ${m.fotos ?? '?'} fotos` + (m.nao_reivindicado ? ' · perfil não reivindicado' : '') : null),
-        linha('Dono', m.dono),
-        linha('Facebook', fb ? el('a', { href: fb, target: '_blank', rel: 'noopener noreferrer nofollow' }, fb.replace('https://www.facebook.com/', 'facebook.com/')) : null),
-        linha('Como achamos', (m.evidencias || []).length ? m.evidencias.join('\n') : null),
-        linha('País', NOME_PAIS[p.pais] || p.pais),
-        linha('Tentativas', p.tentativas ? `${p.tentativas} de ${p.max_tentativas || 3}` + (p.ultimo_contato ? ` · último contato em ${p.ultimo_contato}` : '') : null),
+        linha('Toques', toques || null),
+        linha('Próximo toque', p.proximo_canal && ['abordar', 'cadencia'].includes(p.etapa) ? `${(p.toques_feitos || 0) + 1}º: ${CANAL[p.proximo_canal]}` + (p.proximo_em ? ` (${p.proximo_em})` : '') : null),
+        linha('Encerra', p.encerra_em ? `vai para Perdido em ${p.encerra_em} se não responder` : null),
+        linha('E-mail na fila', p.email_fila ? `${p.email_fila.etapa}º · ${p.email_fila.status}` + (p.email_fila.caixa ? ' · ' + p.email_fila.caixa : '') + (p.email_fila.quando ? ' · ' + p.email_fila.quando : '') : null),
+        linha('Endereço', m.endereco || m.cidade),
+        linha('Google', p.origem === 'maps' ? `${m.categoria || ''} · ★ ${m.nota ?? '—'} · ${m.avaliacoes ?? 0} avaliações` : null),
+        linha('Site', site ? el('a', { href: site, target: '_blank', rel: 'noopener noreferrer nofollow' }, site.replace(/^https?:\/\//, '').slice(0, 60)) : null),
         linha('Pontos', p.pontos),
-        linha('Segmento', p.segmento),
         linha('Seguidores', p.seguidores != null ? p.seguidores.toLocaleString('pt-BR') : null),
-        linha('Engajamento', p.engajamento_pct != null ? Number(p.engajamento_pct).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%' : null),
-        linha('Anúncio', p.anuncia ? ('ativo' + (p.anuncia_desde ? ' desde ' + p.anuncia_desde.split('-').reverse().join('/') : '') + (p.anuncio_leva_para_conversa ? ', leva para conversa' : '')) : (p.anuncia === false ? 'não encontrado' : null)),
         linha('Bio', p.bio),
         linha('Link da bio', bio ? el('a', { href: bio, target: '_blank', rel: 'noopener noreferrer nofollow' }, bio.replace(/^https?:\/\//, '').slice(0, 60)) : null),
+        linha('Fora porque', p.motivo_fora),
         linha('Notas', p.nota)),
+      p.texto_toque ? el('div', {}, el('h4', {}, `Texto para o ${CANAL[p.proximo_canal]}`), el('div', { class: 'emailbox' }, p.texto_toque),
+        el('div', { class: 'linha' }, el('button', { onclick: () => copiarTexto(p.texto_toque, 'Copiado') }, 'Copiar'))) : null,
       el('div', { class: 'linha' },
         linkSeguro(p.perfil) ? el('a', { href: p.perfil, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir perfil') : null,
-        linkSeguro(p.post_recente) ? el('a', { href: p.post_recente, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir post') : null,
         linkSeguro(p.abrir_dm) ? el('a', { href: p.abrir_dm, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir DM') : null,
-        linkBiblioteca(p.biblioteca_anuncios) ? el('a', { href: p.biblioteca_anuncios, target: '_blank', rel: 'noopener noreferrer' }, 'Ver anúncios na biblioteca') : null,
-        linkMaps(m.url) ? el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir no Google Maps') : null),
+        linkMaps(m.url) ? el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir no Google Maps') : null,
+        ['abordar', 'cadencia'].includes(p.etapa) ? botaoToque(p) : null),
       blocoWhatsapp(p),
-      caixaEmail,
-      caixaBusca,
+      p.usuario ? blocoBusca(p) : null,
       el('div', { class: 'linha' }, nota),
       el('div', { class: 'linha' },
         el('button', { class: 'prim', onclick: async () => {
           const t = nota.value.trim(); if (!t) return aviso('Escreva a nota');
           await mover([p.id], 'nota', t); abrirFicha(p.id);
         } }, 'Salvar nota'),
-        podeFollow ? el('button', { onclick: async () => { await mover([p.id], 'followup', nota.value.trim() || null); abrirFicha(p.id); } },
-          `Enviei follow-up (${ordinal((p.tentativas || 1) + 1)} tentativa)`) : null,
         el('button', { onclick: fecharFicha }, 'Fechar')),
       el('h4', {}, 'Histórico'),
       el('div', { class: 'hist' }, (p.historico || []).map((h) =>
-        el('div', {}, `${h.quando} · ` + (h.de === h.para ? (h.nota || 'contato') : `${tituloDe(h.de)} → ${tituloDe(h.para)}${h.nota ? ' · ' + h.nota : ''}`)))));
+        el('div', {}, `${h.quando} · ` + (h.de === h.para ? (h.nota || 'contato') : `${tituloDe(h.de)} → ${tituloDe(h.para)}${h.nota ? ' · ' + h.nota : ''}`))))));
   }
+
   async function waAcao(comando, perfil, ok, extra = {}) {
     if (ocupado) return;
     ocupado = true;
@@ -509,71 +490,32 @@
       lw ? el('a', { href: lw, target: '_blank', rel: 'noopener noreferrer' }, 'abrir') : null,
       p.whatsapp_origem ? el('div', { class: 'fonte' }, 'Achado em: ' + p.whatsapp_origem) : null));
     else if (p.whatsapp_busca) caixa.append(el('div', { class: 'fonte' }, p.whatsapp_busca));
-    if (p.wa_estado === 'marcado') {
-      const inp = el('input', { class: 'nomewa', value: p.wa_nome || '', maxlength: '40', placeholder: 'Ex.: Dra. Ana' });
-      caixa.append(
-        el('div', { class: 'linha' }, 'Nome na mensagem: ', inp,
-          el('button', { onclick: async () => { await waAcao('wa-nome', p.id, 'Nome salvo', { nome: inp.value.trim() }); abrirFicha(p.id); } }, 'Salvar nome')),
-        p.wa_texto ? el('div', { class: 'emailbox' }, p.wa_texto) : null,
-        el('div', { class: 'fonte' }, p.wa_liberado || ''));
-    } else if (p.wa_estado) {
+    if (!p.wa_estado || p.wa_estado === 'marcado') {
+      if (temWa(p) && ['encontrado', 'abordar', 'cadencia'].includes(p.etapa)) {
+        const inp = el('input', { class: 'nomewa', value: p.wa_nome || '', maxlength: '40', placeholder: 'Ex.: Carlos (ou - sem nome)' });
+        caixa.append(el('div', {},
+          p.wa_estado === 'marcado' ? el('div', { class: 'linha' }, 'Nome na mensagem: ', inp,
+            el('button', { onclick: async () => { await waAcao('wa-nome', p.id, 'Nome salvo', { nome: inp.value.trim() || '-' }); abrirFicha(p.id); } }, 'Salvar nome')) : null,
+          p.wa_texto ? el('div', { class: 'emailbox' }, p.wa_texto) : el('div', { class: 'erro' }, 'Sem 1ª mensagem aprovada: aprove em Mensagens.')));
+      }
+    } else {
       const conv = el('div', {}, el('div', { class: 'fonte' }, 'Carregando a conversa…'));
       caixa.append(conv);
       chamar('wa-conversa', { perfil: String(p.id) }).then((c) => {
-        conv.replaceChildren(
+        conv.replaceChildren(el('div', {},
           el('div', {}, el('b', {}, c.estado_texto || '')),
-          c.mensagens.length ? el('div', { class: 'wa-msgs' }, c.mensagens.map((m) =>
-            el('div', { class: 'wa-msg ' + m.de }, m.texto || '(sem texto)', el('small', {}, ({ entrada: 'clínica', voce: 'você', filipe: 'Filipe' })[m.de] + ' · ' + m.quando)))) : null,
+          (c.mensagens || []).length ? el('div', { class: 'wa-msgs' }, c.mensagens.map((m) =>
+            el('div', { class: 'wa-msg ' + m.de }, m.texto || '(sem texto)', el('small', {}, ({ entrada: 'contato', voce: 'você', filipe: 'Filipe' })[m.de] + ' · ' + m.quando)))) : null,
           el('div', { class: 'linha' },
             c.pode_pausar ? el('button', { onclick: async () => { await waAcao('wa-pausar', p.id, 'Filipe pausado nesta conversa'); abrirFicha(p.id); } }, 'Pausar o Filipe') : null,
-            c.pode_devolver ? el('button', { onclick: async () => { await waAcao('wa-devolver', p.id, 'Conversa devolvida ao Filipe'); abrirFicha(p.id); } }, 'Devolver ao Filipe') : null));
+            c.pode_devolver ? el('button', { onclick: async () => { await waAcao('wa-devolver', p.id, 'Conversa devolvida ao Filipe'); abrirFicha(p.id); } }, 'Devolver ao Filipe') : null)));
       }).catch((e) => conv.replaceChildren(el('div', { class: 'erro' }, 'Não consegui carregar a conversa: ' + e.message)));
     }
     return caixa;
   }
 
-  const NOME_ETAPA = { abertura: 'Sua 1ª mensagem', apresentacao: 'Apresentação para a profissional (Filipe)',
-    apresentacao_secretaria: 'Apresentação para a secretária (Filipe)', link: 'Link (desligado)', followup: 'Follow-up (Filipe)' };
-  async function abrirRoteiro() {
-    const caixa = $('fichaCaixa');
-    caixa.replaceChildren(el('div', { class: 'vazio' }, 'Carregando…'));
-    $('ficha').style.display = 'flex';
-    let r;
-    try { r = await chamar('wa-roteiro'); } catch (e) { caixa.replaceChildren(el('div', { class: 'erro' }, e.message), el('button', { onclick: fecharFicha }, 'Fechar')); return; }
-    const res = {};
-    for (const x of r.resultados || []) res[x.id] = x;
-    const acao = async (comando, args, msg) => {
-      try { await chamar(comando, args); aviso(msg); abrirRoteiro(); carregar(); } catch (e) { aviso('Erro: ' + e.message, 7000); }
-    };
-    caixa.replaceChildren(
-      el('h3', {}, 'Roteiro do WhatsApp'),
-      el('div', { class: 'fonte' }, 'Use {{nome}} para o nome da profissional ou da clínica. Sem links. O Filipe só usa mensagens aprovadas aqui; a resposta à apresentação vai direto para você.'),
-      ...['abertura', 'apresentacao', 'apresentacao_secretaria', 'followup', 'link'].filter((et) => et !== 'link' || (r.aprovadas || {}).link).map((et) => {
-        const ap = (r.aprovadas || {})[et], props = (r.propostas || []).filter((x) => x.etapa === et);
-        const novo = el('textarea', { placeholder: 'Escreva uma nova versão (substitui a atual assim que você salvar)' });
-        const st = ap && res[ap.id] ? ` · enviada em ${res[ap.id].enviadas} conversa(s), ${res[ap.id].responderam} responderam` : '';
-        return el('div', { class: 'roteiro-etapa' },
-          el('h4', {}, NOME_ETAPA[et]), el('div', { class: 'fonte' }, (r.etapas || {})[et] || ''),
-          ap ? el('div', { class: 'emailbox' }, ap.texto) : el('div', { class: 'erro' }, 'Sem mensagem aprovada: o Filipe não usa esta etapa.'),
-          ap ? el('div', { class: 'fonte' }, 'Aprovada em ' + ap.desde + st) : null,
-          props.map((x) => el('div', { class: 'proposta' },
-            el('div', { class: 'fonte' }, `Proposta de ${x.autor === 'filipe' ? 'Filipe' : x.autor} em ${x.quando}` + (x.motivo ? ': ' + x.motivo : '')),
-            el('div', { class: 'emailbox' }, x.texto),
-            el('div', { class: 'linha' },
-              el('button', { class: 'prim', onclick: () => acao('wa-roteiro-aprovar', { id: x.id }, 'Aprovada: passa a valer agora') }, 'Aprovar'),
-              el('button', { onclick: () => acao('wa-roteiro-recusar', { id: x.id }, 'Recusada') }, 'Recusar')))),
-          el('details', {}, el('summary', {}, 'Escrever nova versão'), novo,
-            el('div', { class: 'linha' }, el('button', { class: 'prim', onclick: () => {
-              const t = novo.value.trim(); if (!t) return aviso('Escreva o texto');
-              acao('wa-roteiro-salvar', { etapa: et, texto: t }, 'Salva: passa a valer agora');
-            } }, 'Salvar e usar'))));
-      }),
-      el('div', { class: 'linha' }, el('button', { onclick: fecharFicha }, 'Fechar')));
-  }
-
   function blocoBusca(p) {
     const achados = p.emails_achados || [], naFila = /^na fila/.test(p.busca_email || '');
-    const copiar = (t) => navigator.clipboard?.writeText(t).then(() => aviso('Copiado: ' + t), () => aviso(t, 6000));
     const pedir = async (deNovo) => {
       if (ocupado) return;
       ocupado = true;
@@ -588,17 +530,90 @@
     };
     return el('div', {},
       el('h4', {}, 'E-mails'),
-      p.email_publico ? el('div', {}, 'No Instagram: ', el('b', {}, p.email_publico)) : null,
       achados.length ? el('ul', { class: 'achados' }, achados.map((a) => {
         const u = linkExterno(a.url);
-        return el('li', {}, el('b', {}, a.email), ' ', el('button', { onclick: () => copiar(a.email) }, 'Copiar'),
-          el('div', { class: 'fonte' }, a.fonte + ' · ', u ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'ver de onde veio') : 'sem link'));
+        return el('li', {}, el('b', {}, a.email), ' ', el('button', { onclick: () => copiarTexto(a.email, 'Copiado: ' + a.email) }, 'Copiar'),
+          el('div', { class: 'fonte' }, (a.fonte || '') + ' · ', u ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'ver de onde veio') : 'sem link'));
       })) : null,
       p.busca_email ? el('div', { class: 'fonte' }, 'Busca ' + p.busca_email) : null,
-      (p.busca_email_onde || []).length ? el('details', {}, el('summary', {}, 'Onde o João procurou'), el('div', { class: 'emailbox' }, p.busca_email_onde.join('\n'))) : null,
       naFila ? null : el('div', { class: 'linha' }, el('button', { onclick: () => pedir(false) }, p.busca_email ? 'Buscar e-mails de novo' : 'Buscar e-mails')),
-      el('div', { class: 'fonte' }, 'Confira a origem antes de usar: o e-mail pode ser da clínica, do contador ou de outra pessoa.'));
+      el('div', { class: 'fonte' }, 'O e-mail achado vira um canal da cadência (sai pelas caixas). Confira a origem antes.'));
   }
+
+  // ---------- mensagens (roteiro do WhatsApp e textos da cadência) ----------
+  const NOME_ETAPA = { abertura: 'Sua 1ª mensagem no WhatsApp (botão do card)', apresentacao: 'Apresentação do Filipe (quando o profissional responde)',
+    apresentacao_secretaria: 'Apresentação do Filipe (quando a equipe responde)', followup: 'Follow-up automático do Filipe' };
+  async function abrirRoteiro() {
+    const caixa = $('fichaCaixa');
+    caixa.replaceChildren(el('div', { class: 'vazio' }, 'Carregando…'));
+    $('ficha').style.display = 'flex';
+    let r, t;
+    try { [r, t] = await Promise.all([chamar('wa-roteiro'), chamar('cad-textos')]); }
+    catch (e) { caixa.replaceChildren(el('div', { class: 'erro' }, e.message), el('button', { onclick: fecharFicha }, 'Fechar')); return; }
+    const acao = async (comando, args, msg) => {
+      try { await chamar(comando, args); aviso(msg); abrirRoteiro(); carregar(); } catch (e) { aviso('Erro: ' + e.message, 7000); }
+    };
+    const res = {};
+    for (const x of r.resultados || []) res[x.id] = x;
+    const etapasWa = ['abertura', 'apresentacao', 'apresentacao_secretaria', 'followup'].map((et) => {
+      const ap = (r.aprovadas || {})[et], props = (r.propostas || []).filter((x) => x.etapa === et);
+      const novo = el('textarea', { placeholder: 'Escreva uma nova versão (vale assim que você salvar)' });
+      const st = ap && res[ap.id] ? ` · enviada em ${res[ap.id].enviadas} conversa(s), ${res[ap.id].responderam} responderam` : '';
+      return el('div', { class: 'roteiro-etapa' },
+        el('h4', {}, NOME_ETAPA[et]),
+        ap ? el('div', { class: 'emailbox' }, ap.texto) : el('div', { class: 'erro' }, 'Sem mensagem aprovada.'),
+        ap ? el('div', { class: 'fonte' }, 'Aprovada em ' + ap.desde + st) : null,
+        props.map((x) => el('div', { class: 'proposta' },
+          el('div', { class: 'fonte' }, `Proposta de ${x.autor} em ${x.quando}` + (x.motivo ? ': ' + x.motivo : '')),
+          el('div', { class: 'emailbox' }, x.texto),
+          el('div', { class: 'linha' },
+            el('button', { class: 'prim', onclick: () => acao('wa-roteiro-aprovar', { id: x.id }, 'Aprovada: vale agora') }, 'Aprovar'),
+            el('button', { onclick: () => acao('wa-roteiro-recusar', { id: x.id }, 'Recusada') }, 'Recusar')))),
+        el('details', {}, el('summary', {}, ap ? 'Escrever nova versão' : 'Escrever'), novo,
+          el('div', { class: 'linha' }, el('button', { class: 'prim', onclick: () => {
+            const v = novo.value.trim(); if (!v) return aviso('Escreva o texto');
+            acao('wa-roteiro-salvar', { etapa: et, texto: v }, 'Salva: vale agora');
+          } }, 'Salvar e usar'))));
+    });
+    const textos = t.textos || [];
+    const nomeTexto = (x) => `${CANAL[x.canal]} · ${x.toque ? x.toque + 'º toque' : 'qualquer toque'}` + (x.tipo_parceiro ? ' · ' + TIPOS[x.tipo_parceiro] : '');
+    const cad = ['whatsapp', 'dm', 'email', 'ligacao'].map((canal) => {
+      const doCanal = textos.filter((x) => x.canal === canal);
+      return el('div', { class: 'roteiro-etapa' },
+        el('h4', {}, { whatsapp: 'WhatsApp: follow-ups da cadência (2º toque em diante)', dm: 'DM do Instagram', email: 'E-mails (saem sozinhos pelas caixas)', ligacao: 'Roteiro de ligação' }[canal]),
+        doCanal.length ? doCanal.map((x) => el('div', { class: x.status === 'proposta' ? 'proposta' : '' },
+          el('div', { class: 'fonte' }, nomeTexto(x) + (x.status === 'proposta' ? ` · proposta de ${x.proposto_por}` + (x.motivo ? ': ' + x.motivo : '') : ' · aprovada')),
+          el('div', { class: 'emailbox' }, (x.assunto ? 'Assunto: ' + x.assunto + '\n\n' : '') + x.corpo),
+          el('div', { class: 'linha' },
+            x.status === 'proposta' ? el('button', { class: 'prim', onclick: () => acao('cad-texto-status', { id: x.id, status: 'aprovada' }, 'Aprovado') }, 'Aprovar') : null,
+            x.status === 'proposta' ? el('button', { onclick: () => acao('cad-texto-status', { id: x.id, status: 'recusada' }, 'Recusado') }, 'Recusar')
+              : el('button', { onclick: () => confirm('Arquivar este texto?') && acao('cad-texto-status', { id: x.id, status: 'arquivada' }, 'Arquivado') }, 'Arquivar'))))
+          : el('div', { class: 'fonte' }, 'Nenhum texto ainda.'),
+        formTexto(canal, acao));
+    });
+    caixa.replaceChildren(
+      el('h3', {}, 'Mensagens'),
+      el('div', { class: 'fonte' }, 'Use {{nome}} para o primeiro nome (sai sem nome quando não sabemos). Sem links. Agentes só propõem; vale o que você aprova aqui.'),
+      el('h4', {}, 'WhatsApp e Filipe'), ...etapasWa,
+      el('h4', {}, 'Cadência'), ...cad,
+      el('div', { class: 'linha' }, el('button', { onclick: fecharFicha }, 'Fechar')));
+  }
+
+  function formTexto(canal, acao) {
+    const toque = el('select', {}, el('option', { value: '' }, 'qualquer toque'), [1, 2, 3, 4].filter((n) => canal !== 'whatsapp' || n > 1).map((n) => el('option', { value: n }, n + 'º toque')));
+    const tipo = el('select', {}, el('option', { value: '' }, 'todos os tipos'), Object.entries(TIPOS).map(([k, v]) => el('option', { value: k }, v)));
+    const assunto = canal === 'email' ? el('input', { class: 'nomewa', placeholder: 'Assunto', maxlength: '150' }) : null;
+    const corpo = el('textarea', { placeholder: 'Texto' });
+    return el('details', {}, el('summary', {}, 'Novo texto'),
+      el('div', { class: 'linha' }, toque, tipo, assunto), corpo,
+      el('div', { class: 'linha' }, el('button', { class: 'prim', onclick: () => {
+        const v = corpo.value.trim(); if (v.length < 10) return aviso('Escreva o texto');
+        if (assunto && assunto.value.trim().length < 3) return aviso('Escreva o assunto');
+        acao('cad-texto-salvar', { canal, corpo: v, ...(toque.value ? { toque: Number(toque.value) } : {}), ...(tipo.value ? { tipo_parceiro: tipo.value } : {}),
+          ...(assunto ? { assunto: assunto.value.trim() } : {}) }, 'Salvo e aprovado');
+      } }, 'Salvar e usar')));
+  }
+
   function fecharFicha() { $('ficha').style.display = 'none'; }
   $('ficha').addEventListener('click', (e) => { if (e.target.id === 'ficha') fecharFicha(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharFicha(); });
@@ -623,122 +638,70 @@
   $('btnSair').addEventListener('click', () => sair());
   $('btnAtualizar').addEventListener('click', carregar);
   $('btnRoteiro').addEventListener('click', abrirRoteiro);
-  $('filtroPais').value = ['saude', 'mentor'].includes(localStorage.getItem('kanban_filtro_pais')) ? localStorage.getItem('kanban_filtro_pais') : 'todos';
-  for (const id of ['filtroPais', 'soAtraso', 'verArquivo']) $(id).addEventListener('change', () => dados && desenhar());
-  $('stAtraso').addEventListener('click', () => { $('soAtraso').checked = true; desenhar(); document.querySelector('[data-col=dm_enviada]')?.scrollIntoView({ inline: 'start', behavior: 'smooth' }); });
+  $('filtroTipo').append(...Object.entries(TIPOS).map(([k, v]) => el('option', { value: k }, v)));
+  $('filtroCidade').append(...CIDADES.map((c) => el('option', { value: c }, c)));
+  const ft = localStorage.getItem('kanban_filtro_tipo'), fc = localStorage.getItem('kanban_filtro_cidade');
+  $('filtroTipo').value = TIPOS[ft] ? ft : 'todos';
+  $('filtroCidade').value = CIDADES.includes(fc) ? fc : 'todas';
+  for (const id of ['filtroTipo', 'filtroCidade', 'soHoje', 'verArquivo']) $(id).addEventListener('change', () => dados && desenhar());
+  $('stHoje').addEventListener('click', () => { $('soHoje').checked = true; desenhar(); document.querySelector('[data-col=abordar]')?.scrollIntoView({ inline: 'start', behavior: 'smooth' }); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && localStorage.getItem(CHAVE_TOKEN) && !DEMO) carregar(); });
 
   // ---------- modo demonstração (?demo) ----------
   let base = null;
   function demo(comando, args) {
-    const hojeD = new Date(Date.now() - 3 * 3600e3), hoje = hojeD.toISOString().slice(0, 10);
-    const dataDM = (diasAtras) => { const d = new Date(hojeD); d.setUTCDate(d.getUTCDate() - diasAtras); return d.toISOString().slice(8, 10) + '/' + d.toISOString().slice(5, 7); };
     if (!base) {
-      const nomes = ['dr.sarahsmiles', 'jessicapark.derma', 'drmikechen.pt', 'dra.anaodonto', 'nurse.kelly.injects', 'dr.lisa.ortho', 'dermato.julia',
-        'dr.ryan.dds', 'fisio.movimento', 'dr.amanda.md', 'nutri.carla', 'dr.james.chiro', 'dra.bia.derma', 'dr.emily.pt'];
-      const etapas = ['encontrado', 'encontrado', 'encontrado', 'whatsapp', 'abordar', 'abordar', 'abordar', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'dm_enviada', 'oportunidade', 'proposta', 'perdido'];
-      base = nomes.map((u, i) => {
-        const pais = /dra\.|dermato|fisio|nutri/.test(u) ? 'BR' : 'US';
-        const atras = [0, 3, 1, 5][i % 4];
-        return {
-          id: i + 1, usuario: '@' + u, nome: u.replace(/[._]/g, ' '), pais, perfil: 'https://instagram.com/' + u, abrir_dm: 'https://ig.me/m/' + u,
-          post_recente: 'https://www.instagram.com/p/DEMO' + i + '/', segmento: i % 4 === 1 ? 'mentor' : 'clinica', faixa: i % 3 ? 'B' : 'A', pontos: i % 3 ? 4 : 8,
-          seguidores: 11000 + i * 6300, engajamento_pct: 0.8 + i / 10, anuncia: i % 3 === 0, anuncio_leva_para_conversa: i % 6 === 0,
-          biblioteca_anuncios: `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${pais}&view_all_page_id=10570839519052${i}`,
-          anuncia_desde: '2026-09-01', link_bio: 'https://example.com/' + u, bio: 'Board certified. Book your consult below.',
-          etapa: etapas[i], na_etapa_desde: dataDM(atras) + ' 09:00', nota: i === 11 ? '14/12: asked about AI pricing' : null, historico: [],
-          tentativas: etapas[i] === 'dm_enviada' ? 1 + (i % 3) : 0, max_tentativas: 3, _atras: atras,
-        };
+      const nomes = [['Ana Souza', 'contador', 'BH'], ['Carlos Lima', 'planejador', 'São Paulo'], ['Silva Contabilidade', 'contador', 'BH'], ['Bia Rocha', 'consultor', 'Curitiba'],
+        ['Paulo Seguros', 'corretor_seguros', 'BH'], ['RH Prático', 'dp_rh', 'BH'], ['Marta Dias', 'contador', 'São Paulo'], ['João Corretor', 'corretor_seguros', 'Curitiba'],
+        ['Lia Finanças', 'planejador', 'BH'], ['Gestão+ Consultoria', 'consultor', 'BH'], ['Rafa Contábil', 'contador', 'Curitiba'], ['Cris DP', 'dp_rh', 'São Paulo']];
+      const etapas = ['encontrado', 'encontrado', 'encontrado', 'abordar', 'abordar', 'cadencia', 'cadencia', 'cadencia', 'cadencia', 'conversando', 'parceiro', 'perdido'];
+      base = nomes.map(([nome, tipo, cidade], i) => {
+        const maps = i % 4 === 2, canais = [i % 3 !== 1 ? 'whatsapp' : null, maps ? null : 'dm', i % 2 ? 'email' : null, 'ligacao'].filter(Boolean);
+        const feitos = etapas[i] === 'cadencia' ? 1 + (i % 4) : 0;
+        const prox = etapas[i] === 'abordar' || etapas[i] === 'cadencia' ? (feitos === 3 && canais.includes('ligacao') ? 'ligacao' : canais[feitos % canais.length]) : null;
+        return { id: i + 1, nome, usuario: maps ? null : '@' + nome.toLowerCase().replace(/[^a-z]/g, ''), tipo_parceiro: tipo, tipo_texto: TIPOS[tipo], cidade, faixa: i % 3 ? 'A' : 'B',
+          pontos: 4 + (i % 5), origem: maps ? 'maps' : 'instagram', seguidores: maps ? null : 1500 + i * 2300, etapa: etapas[i], canais,
+          whatsapp: canais.includes('whatsapp') ? '553199' + String(1000000 + i * 777).slice(0, 7) : null, telefone: '+55319' + String(80000000 + i * 1111),
+          tel_link: 'tel:+55319' + String(80000000 + i * 1111), email: canais.includes('email') ? 'contato' + i + '@exemplo.com.br' : null,
+          perfil: maps ? null : 'https://instagram.com/' + nome.toLowerCase().replace(/[^a-z]/g, ''), abrir_dm: maps ? null : 'https://ig.me/m/' + nome.toLowerCase().replace(/[^a-z]/g, ''),
+          maps: maps ? { nota: 4.8, avaliacoes: 37, categoria: 'Escritório de contabilidade', cidade, url: 'https://www.google.com/maps/place/x' } : null,
+          toques_feitos: feitos || undefined, max_toques: 4, proximo_canal: feitos >= 4 ? null : prox, proximo_em: etapas[i] === 'cadencia' ? '2' + (i % 3) + '/12' : null,
+          vence_hoje: etapas[i] === 'abordar' || (etapas[i] === 'cadencia' && i % 2 === 1) || undefined, atrasado: etapas[i] === 'cadencia' && i === 7 || undefined,
+          encerra_em: feitos >= 4 ? '28/12' : null, texto_toque: prox === 'dm' ? 'Oi, Ana! Vi que você atende empresas…' : null, email_texto_ok: true,
+          wa_texto: 'Oi, ' + nome.split(' ')[0] + '! Aqui é o Fabiano, corretor de planos de saúde para empresas em BH…',
+          toques: feitos ? Array.from({ length: feitos }, (_, k) => ({ n: k + 1, canal: canais[k % canais.length], quando: (16 + k * 2) + '/12' })) : undefined,
+          historico: [] };
       });
-      base.find((c) => c.usuario === '@dra.anaodonto') && Object.assign(base.find((c) => c.usuario === '@dra.anaodonto'), {
-        busca_email: 'feita em ' + dataDM(1) + ': 2 e-mails', busca_email_onde: ['bio do Instagram', 'linktr.ee/dra.anaodonto: 0 e-mail(s)', 'anaodonto.com.br/contato: 1 e-mail(s)', 'Google: 2 busca(s)'],
-        emails_achados: [{ email: 'contato@anaodonto.com.br', fonte: 'site anaodonto.com.br', url: 'https://example.com/contato' },
-                         { email: 'ana.odonto@gmail.com', fonte: 'Google: resumo de www.instagram.com', url: 'https://www.instagram.com/dra.anaodonto/' }] });
-      const maps = [
-        ['Bright Smile Dental', 'Tulsa, OK', 'media', true, 12, 4, 'drlee@brightsmiletulsa.com', 'Dr. Lee', 'encontrado', 0],
-        ['Lakeside Aesthetics', 'Tempe, AZ', 'media', false, 22, 9, 'info@lakesideaz.com', null, 'abordar', 0],
-        ['Ruiz Orthodontics', 'Boise, ID', 'media', true, 41, 30, 'ana@ruizortho.com', 'Dr. Ruiz', 'abordar', 0],
-        ['Harbor Family Dental', 'Houston, TX', 'grande', true, 7, 3, 'hello@harborfd.com', null, 'dm_enviada', 2],
-      ];
-      maps.forEach(([nome, cidade, porte, semSite, av, fotos, email, dono, etapa, tent], k) => base.push({
-        id: 100 + k, usuario: null, nome, pais: 'US', origem: 'maps', canal: 'email', email, faixa: semSite ? 'A' : 'B', pontos: semSite ? 90 : 45,
-        etapa, na_etapa_desde: dataDM(k) + ' 09:00', historico: [], tentativas: tent, max_tentativas: 3, _atras: k + 1,
-        email_status: etapa === 'abordar' ? 'aguardando sua aprovação' : (etapa === 'dm_enviada' ? 'próximo e-mail em ' + dataDM(-2) : null),
-        maps: { cidade, categoria: 'Dentist', nota: 4.6, avaliacoes: av, fotos, sem_site: semSite, url: 'https://www.google.com/maps/place/?q=' + k, dono,
-                porte_cidade: porte, busca: 'cosmetic dentist', evidencias: k === 0 ? ['Google "Bright Smile Dental" Tulsa: facebook.com/brightsmiletulsa', 'Facebook brightsmiletulsa: e-mail público'] : undefined },
-      }));
     }
-    const card = (c) => {
-      const x = structuredClone(c);
-      if (x.pais === 'BR' && ['encontrado', 'abordar'].includes(x.etapa)) { x.whatsapp = '5531998765432'; x.whatsapp_origem = 'página do link da bio'; }
-      if (x.pais === 'BR' && x.etapa === 'dm_enviada') { x.whatsapp = '5531998765432'; x.wa_estado = 'apresentado'; x.wa_estado_texto = 'o Filipe se apresentou e fez a pergunta'; }
-      if (x.etapa === 'whatsapp') Object.assign(x, { whatsapp: '5531998765432', wa_estado: 'marcado', wa_nome: 'Dra. Ana', wa_nome_revisado: true,
-        wa_texto: 'Olá, Dra. Ana, tudo bem? Achei seu perfil no Instagram.', wa_liberado: 'liberado', wa_pode_enviar: true });
-      if (x.etapa === 'dm_enviada') { x.ultimo_contato = dataDM(c._atras); x.dias_sem_resposta = c._atras; x.alerta = (c.canal === 'email' ? c.tentativas >= 3 && c._atras >= 5 : c._atras >= 2) || undefined; }
-      else { delete x.max_tentativas; }
-      delete x._atras; return x;
-    };
-    const porEtapa = {};
-    for (const c of base) (porEtapa[c.etapa] = porEtapa[c.etapa] || []).push(card(c));
+    const porEtapa = (e) => base.filter((c) => c.etapa === e);
     if (comando === 'painel') {
-      const colunas = {}; for (const [k, v] of Object.entries(porEtapa)) colunas[k] = v.length;
-      const estoque_por_pais = {};
-      for (const c of porEtapa.encontrado || []) { const e = (estoque_por_pais[c.pais] = estoque_por_pais[c.pais] || { A: 0, B: 0 }); e[c.faixa]++; }
-      return { config: { dias_alerta: 2, max_tentativas: 3 }, paises: { ativos: ['BR'], padrao: 'BR' }, hoje, colunas, estoque_por_pais, cards: porEtapa,
-               whatsapp: { limite_dia: 80, enviados_hoje: 3, liberados_hoje: 12, propostas: 1 } };
+      const colunas = {}; for (const c of base) colunas[c.etapa] = (colunas[c.etapa] || 0) + 1;
+      const cards = {}; for (const col of COLUNAS) cards[col.id] = porEtapa(col.id);
+      return Promise.resolve({ colunas, cards, textos_pendentes: 1, whatsapp: { limite_dia: 80, enviados_hoje: 3 } });
     }
-    if (comando === 'perfil') return { perfis: [card(base.find((c) => String(c.id) === args.perfil))] };
+    if (comando === 'perfil') return Promise.resolve({ perfis: base.filter((c) => String(c.id) === args.perfil) });
     if (comando === 'perfil-mover') {
-      const movidos = [], ignorados = [];
+      const movidos = [];
       for (const id of args.perfis) {
-        const c = base.find((x) => String(x.id) === id);
-        if (args.acao === 'nota') { c.nota = (c.nota ? c.nota + '\n' : '') + dataDM(0) + ': ' + args.nota; movidos.push({ id: c.id }); continue; }
-        if (args.acao === 'followup') {
-          if (c.tentativas >= 3) { ignorados.push({ perfil: id, motivo: 'já são 3 tentativas; mova para oportunidade ou perdido' }); continue; }
-          c.tentativas++; c._atras = 0; c.historico.unshift({ quando: dataDM(0) + ' 10:00', de: 'dm_enviada', para: 'dm_enviada', nota: c.tentativas + 'ª tentativa' });
-          movidos.push({ id: c.id, tentativas: c.tentativas }); continue;
-        }
-        const para = args.acao === 'enviei_dm' ? 'dm_enviada' : args.acao;
-        if (c.etapa === para) { ignorados.push({ perfil: id, motivo: 'já está em ' + para }); continue; }
-        c.historico.unshift({ quando: dataDM(0) + ' 10:00', de: c.etapa, para });
-        if (para === 'dm_enviada') { c.tentativas = Math.max(1, c.tentativas); c._atras = 0; }
-        c.etapa = para; c.na_etapa_desde = dataDM(0) + ' 10:00'; movidos.push({ id: c.id, para });
+        const c = base.find((x) => String(x.id) === id); if (!c) continue;
+        if (args.acao === 'toque') { c.toques_feitos = (c.toques_feitos || 0) + 1; c.etapa = 'cadencia'; c.vence_hoje = undefined; c.atrasado = undefined; movidos.push({ id: c.id, toque: c.toques_feitos }); }
+        else if (args.acao === 'respondeu') { c.etapa = 'conversando'; movidos.push({ id: c.id }); }
+        else if (args.acao === 'nota') { c.nota = args.nota; movidos.push({ id: c.id }); }
+        else if (args.acao !== 'whatsapp') { c.etapa = args.acao; movidos.push({ id: c.id }); }
       }
-      return { ok: true, movidos, ignorados };
+      return Promise.resolve({ ok: true, movidos, ignorados: [] });
     }
-    if (comando === 'email-previa') {
-      const c = base.find((x) => String(x.id) === String(args.perfil)), et = Math.min(3, (c.tentativas || 0) + 1);
-      const sauda = c.maps.dono ? `Hi ${c.maps.dono},` : 'Hi there,';
-      const obs = c.maps.sem_site ? "noticed you don't have a website linked to your Google profile, so patients who find you there have nowhere to go besides calling."
-        : `noticed your practice has only ${c.maps.avaliacoes} Google reviews, which makes it harder to stand out to patients comparing options.`;
-      const corpo = et === 1 ? `${sauda}\n\nI came across ${c.nome} on Google Maps and ${obs}\n\nI'd be happy to put together a short analysis of your online presence with a few practical suggestions. It's free, no strings attached. Would that be useful?\n\nBest,`
-        : `${sauda}\n\nJust following up on my note below. I'd be glad to send you that free analysis of how ${c.nome} shows up online. Should I put it together?\n\nBest,`;
-      return { para: c.email, etapa: et, assunto: (et > 1 ? 'Re: ' : '') + 'Quick question about ' + c.nome,
-               corpo: corpo + '\nFabiano José\nDigital Marketing · Instagram: @fabianoj84\nRua José Ourivio, 345 · Belo Horizonte, MG 31150-070 · Brazil\n\nIf this isn\'t relevant, just reply "no" and I won\'t contact you again.' };
+    if (comando === 'puxar') {
+      const lista = porEtapa('encontrado').slice(0, args.quantidade); lista.forEach((c) => { c.etapa = 'abordar'; c.vence_hoje = true; c.proximo_canal = c.canais[0]; });
+      return Promise.resolve({ puxados: lista.length });
     }
-    if (comando === 'email-buscar') {
-      const c = base.find((x) => String(x.id) === String(args.perfil));
-      if (c.busca_email && !args.de_novo) throw new Error(`a busca de ${c.usuario} já foi feita em ${dataDM(1)} (${(c.emails_achados || []).length} e-mail(s)); para buscar de novo, envie "de_novo": true`);
-      c.busca_email = 'na fila do João desde ' + dataDM(0) + ' 10:00'; delete c.busca_email_onde;
-      return { ok: true, perfil: c.usuario, na_fila: 1, aviso: 'o João busca na próxima rodada (de hora em hora); custo estimado de US$ 0,02 a 0,05' };
-    }
-    if (comando === 'wa-roteiro') return { aprovadas: { abertura: { id: 1, texto: 'Olá, {{nome}}, tudo bem? Achei seu perfil no Instagram.', desde: '19/12' } },
-      propostas: [{ id: 2, etapa: 'apresentacao', texto: 'Prazer, sou o Fabiano! ... Posso te mandar um link rápido mostrando como funciona?', autor: 'filipe', motivo: 'mais curta', quando: '19/12 10:00' }],
-      etapas: { abertura: 'sua 1ª mensagem', apresentacao: 'quando a profissional responde', apresentacao_secretaria: 'quando a secretária responde', followup: 'se não responder em 6h' }, resultados: [] };
-    if (comando === 'wa-conversa') return { estado_texto: 'o Filipe se apresentou e fez a pergunta', pode_pausar: true, mensagens: [
-      { de: 'voce', texto: 'Olá, Dra. Ana, tudo bem? Achei seu perfil no Instagram.', quando: '19/12 09:10' },
-      { de: 'entrada', texto: 'Oi! Tudo sim, quem fala?', quando: '19/12 09:40' },
-      { de: 'filipe', texto: 'Prazer, sou o Fabiano! ...', quando: '19/12 09:44' }] };
-    if (/^wa-/.test(comando)) return { ok: true };
-    if (comando === 'email-aprovar') {
-      const aprovados = [];
-      for (const id of args.perfis) { const c = base.find((x) => String(x.id) === id); c.email_status = 'aprovado: entra no próximo envio'; aprovados.push({ id: c.id, nome: c.nome }); }
-      return { ok: true, aprovados, recusados: [] };
-    }
-    throw new Error('comando de demonstração desconhecido');
+    if (comando === 'wa-roteiro') return Promise.resolve({ aprovadas: { abertura: { id: 1, texto: 'Oi, {{nome}}! Aqui é o Fabiano, corretor de planos de saúde para empresas em BH. Vi que você atende empresas: posso te contar uma ideia de parceria?', desde: '21/12' } }, propostas: [], resultados: [] });
+    if (comando === 'cad-textos') return Promise.resolve({ textos: [{ id: 1, canal: 'email', toque: null, assunto: 'Parceria para seus clientes, {{nome}}', corpo: 'Oi, {{nome}}! …', status: 'proposta', proposto_por: 'ceo' }] });
+    if (comando === 'wa-conversa') return Promise.resolve({ estado_texto: 'aguardando resposta', mensagens: [] });
+    return Promise.resolve({ ok: true });
   }
 
-  if (DEMO) { document.title += ' (demonstração)'; mostrar(true); carregar(); }
+  if (DEMO) { mostrar(true); carregar(); }
   else if (localStorage.getItem(CHAVE_TOKEN)) { mostrar(true); carregar(); }
   else mostrar(false);
 })();
