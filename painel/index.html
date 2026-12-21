@@ -576,7 +576,7 @@
           } }, 'Salvar e usar'))));
     });
     const textos = t.textos || [];
-    const nomeTexto = (x) => `${CANAL[x.canal]} · ${x.toque ? x.toque + 'º toque' : 'qualquer toque'}` + (x.tipo_parceiro ? ' · ' + TIPOS[x.tipo_parceiro] : '');
+    const nomeTexto = (x) => `${CANAL[x.canal]} · ${x.toque ? x.toque + (x.canal === 'email' ? 'º e-mail' : 'º toque') : (x.canal === 'email' ? 'qualquer e-mail' : 'qualquer toque')}` + (x.tipo_parceiro ? ' · ' + TIPOS[x.tipo_parceiro] : '');
     const cad = ['whatsapp', 'dm', 'email', 'ligacao'].map((canal) => {
       const doCanal = textos.filter((x) => x.canal === canal);
       return el('div', { class: 'roteiro-etapa' },
@@ -600,7 +600,7 @@
   }
 
   function formTexto(canal, acao) {
-    const toque = el('select', {}, el('option', { value: '' }, 'qualquer toque'), [1, 2, 3, 4].filter((n) => canal !== 'whatsapp' || n > 1).map((n) => el('option', { value: n }, n + 'º toque')));
+    const toque = el('select', {}, el('option', { value: '' }, canal === 'email' ? 'qualquer e-mail' : 'qualquer toque'), [1, 2, 3, 4].filter((n) => (canal !== 'whatsapp' || n > 1) && (canal !== 'email' || n < 4)).map((n) => el('option', { value: n }, n + (canal === 'email' ? 'º e-mail' : 'º toque'))));
     const tipo = el('select', {}, el('option', { value: '' }, 'todos os tipos'), Object.entries(TIPOS).map(([k, v]) => el('option', { value: k }, v)));
     const assunto = canal === 'email' ? el('input', { class: 'nomewa', placeholder: 'Assunto', maxlength: '150' }) : null;
     const corpo = el('textarea', { placeholder: 'Texto' });
