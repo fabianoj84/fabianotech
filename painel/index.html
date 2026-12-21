@@ -352,7 +352,9 @@
     if (c.wa_estado) tags.push(el('span', { class: 'tag wa' + (c.wa_atencao ? ' atrasado' : '') }, 'WhatsApp: ' + c.wa_estado_texto));
     if (c.email_fila && col.id !== 'encontrado') tags.push(el('span', { class: 'tag email' }, `e-mail ${c.email_fila.etapa}: ${c.email_fila.status === 'enviado' ? 'enviado ' + (c.email_fila.quando || '') : c.email_fila.status === 'aprovado' ? 'na fila' : 'cancelado'}`));
     const nAchados = (c.emails_achados || []).length;
-    if (/^na fila/.test(c.busca_email || '')) tags.push(el('span', { class: 'tag email' }, '✉ buscando e-mails'));
+    if (/^na fila/.test(c.busca_email || '')) tags.push(el('span', { class: 'tag email' }, c.origem === 'maps' ? '🔎 busca completa' : '✉ buscando e-mails'));
+    if (c.origem === 'maps' && (c.telefones_achados || []).some((t) => t.tipo === 'celular' && !t.mesmo_do_maps && String(t.numero).slice(-8) !== String(c.whatsapp || '').slice(-8)))
+      tags.push(el('span', { class: 'tag email' }, '📱 celular achado'));
     else if (nAchados > 1) tags.push(el('span', { class: 'tag email' }, `✉ ${nAchados} e-mails`));
 
     const links = [];
@@ -457,7 +459,7 @@
         linkMaps(m.url) ? el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abrir no Google Maps') : null,
         ['abordar', 'cadencia'].includes(p.etapa) ? botaoToque(p) : null),
       blocoWhatsapp(p),
-      p.usuario ? blocoBusca(p) : null,
+      (p.usuario || p.origem === 'maps') && (p.pais || 'BR') === 'BR' ? blocoBusca(p) : null,
       el('div', { class: 'linha' }, nota),
       el('div', { class: 'linha' },
         el('button', { class: 'prim', onclick: async () => {
@@ -515,7 +517,33 @@
   }
 
   function blocoBusca(p) {
-    const achados = p.emails_achados || [], naFila = /^na fila/.test(p.busca_email || '');
+    const achados = p.emails_achados || [], naFila = /^na fila/.test(p.busca_email || ''), completa = p.origem === 'maps';
+    const tels = p.telefones_achados || [], socios = p.socios || [];
+    const telBonito = (n) => String(n).replace(/^55(\d\d)(9?\d{4})(\d{4})$/, '($1) $2-$3');
+    const usar = async (t) => {
+      if (ocupado) return;
+      if (!confirm('Usar ' + telBonito(t.numero) + ' como WhatsApp deste card?' + (t.de ? '\nÉ de ' + t.de + '.' : '') + '\nFonte: ' + (t.fonte || '?'))) return;
+      ocupado = true;
+      try { const r = await chamar('usar-telefone', { perfil: p.id, numero: t.numero }); aviso('WhatsApp trocado' + (r.nome_na_mensagem ? '. Nome na mensagem: ' + r.nome_na_mensagem : ''), 5000); }
+      catch (e) { aviso('Erro: ' + e.message, 6000); }
+      finally { ocupado = false; }
+      abrirFicha(p.id); carregar();
+    };
+    const blocoDono = !completa ? null : el('div', {},
+      el('h4', {}, 'Dono e telefones'),
+      p.dono_nome ? el('div', {}, 'Dono provável: ', el('b', {}, p.dono_nome), el('div', { class: 'fonte' }, p.dono_fonte || '')) : (p.busca_email && !naFila ? el('div', { class: 'fonte' }, 'Dono não encontrado.') : null),
+      socios.length > 1 ? el('div', { class: 'fonte' }, 'Sócios: ' + socios.map((s) => s.nome + (s.qualificacao ? ' (' + s.qualificacao.toLowerCase() + ')' : '')).join(', ')) : null,
+      linkExterno(p.dono_instagram) ? el('div', {}, el('a', { href: p.dono_instagram, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'Instagram do dono (confira se é ele)')) : null,
+      tels.length ? el('ul', { class: 'achados' }, tels.map((t) => {
+        const u = linkExterno(t.url), atual = p.whatsapp && String(p.whatsapp).slice(-8) === String(t.numero).slice(-8);
+        return el('li', {}, el('b', {}, telBonito(t.numero)), ' ', el('span', { class: 'fonte' }, t.tipo === 'celular' ? 'celular' : 'fixo'),
+          t.mesmo_do_maps ? el('span', { class: 'fonte' }, ' · o mesmo do Maps') : null,
+          t.tambem_em ? el('span', { class: 'fonte' }, ' · também em ' + t.tambem_em) : null,
+          atual ? el('span', { class: 'fonte' }, ' · é o WhatsApp atual') : null,
+          ' ', t.tipo === 'celular' && !atual ? el('button', { onclick: () => usar(t) }, 'Usar como WhatsApp') : null,
+          el('div', { class: 'fonte' }, (t.de ? 'de ' + t.de + ' · ' : '') + (t.fonte || '') + ' · ', u ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'ver de onde veio') : 'sem link'));
+      })) : (p.busca_email && !naFila ? el('div', { class: 'fonte' }, 'Nenhum telefone além do Maps.') : null),
+      el('div', { class: 'fonte' }, 'Nada muda sozinho: você escolhe qual celular usar. Use só para o contato da parceria e respeite quem pedir para sair.'));
     const pedir = async (deNovo) => {
       if (ocupado) return;
       ocupado = true;
@@ -523,12 +551,13 @@
         const r = await chamar('email-buscar', { perfil: String(p.id), ...(deNovo ? { de_novo: true } : {}) });
         aviso(r.aviso || 'Pedido enviado ao João', 5000);
       } catch (e) {
-        if (/de_novo/.test(e.message) && confirm(e.message.replace(/;.*$/, '') + '.\nBuscar de novo? (custo estimado de US$ 0,02 a 0,05)')) { ocupado = false; return pedir(true); }
+        if (/de_novo/.test(e.message) && confirm(e.message.replace(/;.*$/, '') + '.\nBuscar de novo? (custo estimado de US$ 0,02 a ' + (completa ? '0,06' : '0,05') + ')')) { ocupado = false; return pedir(true); }
         aviso('Erro: ' + e.message, 6000);
       } finally { ocupado = false; }
       abrirFicha(p.id); carregar();
     };
     return el('div', {},
+      blocoDono,
       el('h4', {}, 'E-mails'),
       achados.length ? el('ul', { class: 'achados' }, achados.map((a) => {
         const u = linkExterno(a.url);
@@ -536,7 +565,8 @@
           el('div', { class: 'fonte' }, (a.fonte || '') + ' · ', u ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow' }, 'ver de onde veio') : 'sem link'));
       })) : null,
       p.busca_email ? el('div', { class: 'fonte' }, 'Busca ' + p.busca_email) : null,
-      naFila ? null : el('div', { class: 'linha' }, el('button', { onclick: () => pedir(false) }, p.busca_email ? 'Buscar e-mails de novo' : 'Buscar e-mails')),
+      naFila ? el('div', { class: 'fonte' }, 'Na fila do João (roda de hora em hora).') : el('div', { class: 'linha' }, el('button', { onclick: () => pedir(false) },
+        completa ? (p.busca_email ? 'Busca completa de novo' : 'Busca completa (e-mails e dono)') : (p.busca_email ? 'Buscar e-mails de novo' : 'Buscar e-mails'))),
       el('div', { class: 'fonte' }, 'O e-mail achado vira um canal da cadência (sai pelas caixas). Confira a origem antes.'));
   }
 
@@ -670,7 +700,12 @@
           encerra_em: feitos >= 4 ? '28/12' : null, texto_toque: prox === 'dm' ? 'Oi, Ana! Vi que você atende empresas…' : null, email_texto_ok: true,
           wa_texto: 'Oi, ' + nome.split(' ')[0] + '! Aqui é o Fabiano, corretor de planos de saúde para empresas em BH…',
           toques: feitos ? Array.from({ length: feitos }, (_, k) => ({ n: k + 1, canal: canais[k % canais.length], quando: (16 + k * 2) + '/12' })) : undefined,
-          historico: [] };
+          historico: [],
+          ...(maps ? { busca_email: 'feita em 21/12', dono_nome: 'Marcos Antônio Silva', dono_fonte: 'cadastro do CNPJ: sócio-administrador',
+            socios: [{ nome: 'Marcos Antônio Silva', qualificacao: 'Sócio-Administrador' }, { nome: 'Ana Silva', qualificacao: 'Sócio' }],
+            dono_instagram: 'https://www.instagram.com/marcos.contador/',
+            telefones_achados: [{ numero: '5531987654321', tipo: 'celular', fonte: 'Google sobre o dono: instagram.com', de: 'Marcos Antônio Silva', url: 'https://www.instagram.com/marcos.contador/' },
+              { numero: '553133334444', tipo: 'fixo', fonte: 'cadastro do CNPJ na Receita', mesmo_do_maps: true }] } : {}) };
       });
     }
     const porEtapa = (e) => base.filter((c) => c.etapa === e);
@@ -697,6 +732,7 @@
     }
     if (comando === 'wa-roteiro') return Promise.resolve({ aprovadas: { abertura: { id: 1, texto: 'Oi, {{nome}}! Aqui é o Fabiano, corretor de planos de saúde para empresas em BH. Vi que você atende empresas: posso te contar uma ideia de parceria?', desde: '21/12' } }, propostas: [], resultados: [] });
     if (comando === 'cad-textos') return Promise.resolve({ textos: [{ id: 1, canal: 'email', toque: null, assunto: 'Parceria para seus clientes, {{nome}}', corpo: 'Oi, {{nome}}! …', status: 'proposta', proposto_por: 'ceo' }] });
+    if (comando === 'usar-telefone') { const c = base.find((x) => x.id === args.perfil); c.whatsapp = args.numero; return Promise.resolve({ ok: true, nome_na_mensagem: 'Marcos' }); }
     if (comando === 'wa-conversa') return Promise.resolve({ estado_texto: 'aguardando resposta', mensagens: [] });
     return Promise.resolve({ ok: true });
   }
