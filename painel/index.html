@@ -196,7 +196,7 @@
     return e;
   }
   const milhar = (n) => n == null ? '' : n >= 1000 ? (n / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mil' : String(n);
-  const linkSeguro = (u) => /^https:\/\/(www\.)?(instagram\.com|ig\.me)\//i.test(u || '') ? u : null;
+  const linkSeguro = (u) => /^https:\/\/(www\.)?(instagram\.com|ig\.me|linkedin\.com\/in)\//i.test(u || '') ? u : null;
   const linkExterno = (u) => /^https?:\/\//i.test(u || '') ? u : null;
   const linkMaps = (u) => /^https:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(u || '') ? u : null;
   const linkTel = (u) => /^tel:\+?\d{8,15}$/.test(u || '') ? u : null;
