@@ -134,7 +134,7 @@
   <span id="stWa" class="stat"></span>
   <button id="btnRoteiro" title="Textos do WhatsApp, DM, e-mail e ligação">Mensagens</button>
   <span class="espaco"></span>
-  <select id="filtroTipo" class="filtro" aria-label="Tipo de parceiro"><option value="todos">Todos os tipos</option></select>
+  <select id="filtroTipo" class="filtro" aria-label="Origem ou tipo"><option value="todos">Todos os tipos</option></select>
   <select id="filtroCidade" class="filtro" aria-label="Cidade"><option value="todas">Todas as cidades</option></select>
   <label class="chk"><input type="checkbox" id="soHoje"> Só os de hoje</label>
   <label class="chk"><input type="checkbox" id="verArquivo"> Arquivo</label>
@@ -166,6 +166,9 @@
   const CANAL = { whatsapp: 'WhatsApp', dm: 'DM', email: 'e-mail', ligacao: 'ligação' };
   const TIPOS = { contador: 'Contador', dp_rh: 'DP/RH', corretor_seguros: 'Corretor de seguros', planejador: 'Planejador financeiro', consultor: 'Consultor empresarial' };
   const CIDADES = ['BH', 'São Paulo', 'Curitiba'];
+  const FILTROS = { linkedin: 'LinkedIn (todos)', li_rh: 'LinkedIn: RH 51-200', li_dono: 'LinkedIn: Dono 11-50', instagram: 'Instagram (todos)', ...TIPOS };
+  const casaTipo = (c, f) => f === 'todos' || (f === 'linkedin' ? c.origem === 'linkedin' : f === 'instagram' ? c.origem === 'instagram'
+    : f === 'li_rh' ? c.origem === 'linkedin' && c.busca === 'RH 51-200' : f === 'li_dono' ? c.origem === 'linkedin' && c.busca === 'Dono 11-50' : c.tipo_parceiro === f);
 
   const $ = (id) => document.getElementById(id);
   let dados = null, ocupado = false;
@@ -230,7 +233,7 @@
     const cards = dados.cards || {}, cols = dados.colunas || {};
     const fTipo = $('filtroTipo').value, fCidade = $('filtroCidade').value;
     localStorage.setItem('kanban_filtro_tipo', fTipo); localStorage.setItem('kanban_filtro_cidade', fCidade);
-    const passa = (c) => (fTipo === 'todos' || c.tipo_parceiro === fTipo) && (fCidade === 'todas' || c.cidade === fCidade);
+    const passa = (c) => casaTipo(c, fTipo) && (fCidade === 'todas' || c.cidade === fCidade);
     const hoje = [...(cards.abordar || []), ...(cards.cadencia || [])].filter((c) => c.vence_hoje && passa(c));
     const atrasados = hoje.filter((c) => c.atrasado).length;
     $('stEstoque').replaceChildren(el('span', { class: 'stat' }, 'Estoque: ', el('b', {}, String(cols.encontrado || 0))),
@@ -272,7 +275,7 @@
 
   function blocoPuxar(fTipo, fCidade) {
     const n = el('input', { type: 'number', min: '1', max: '30', value: '10', 'aria-label': 'Quantos puxar' });
-    const desc = [fTipo !== 'todos' ? TIPOS[fTipo] : null, fCidade !== 'todas' ? fCidade : null].filter(Boolean).join(', ');
+    const desc = [fTipo !== 'todos' ? FILTROS[fTipo] : null, fCidade !== 'todas' ? fCidade : null].filter(Boolean).join(', ');
     return el('div', { class: 'lote grupo' }, n, el('button', { class: 'prim', onclick: async () => {
       if (ocupado) return; ocupado = true;
       try {
@@ -668,10 +671,10 @@
   $('btnSair').addEventListener('click', () => sair());
   $('btnAtualizar').addEventListener('click', carregar);
   $('btnRoteiro').addEventListener('click', abrirRoteiro);
-  $('filtroTipo').append(...Object.entries(TIPOS).map(([k, v]) => el('option', { value: k }, v)));
+  $('filtroTipo').append(...Object.entries(FILTROS).map(([k, v]) => el('option', { value: k }, v)));
   $('filtroCidade').append(...CIDADES.map((c) => el('option', { value: c }, c)));
   const ft = localStorage.getItem('kanban_filtro_tipo'), fc = localStorage.getItem('kanban_filtro_cidade');
-  $('filtroTipo').value = TIPOS[ft] ? ft : 'todos';
+  $('filtroTipo').value = FILTROS[ft] ? ft : 'todos';
   $('filtroCidade').value = CIDADES.includes(fc) ? fc : 'todas';
   for (const id of ['filtroTipo', 'filtroCidade', 'soHoje', 'verArquivo']) $(id).addEventListener('change', () => dados && desenhar());
   $('stHoje').addEventListener('click', () => { $('soHoje').checked = true; desenhar(); document.querySelector('[data-col=abordar]')?.scrollIntoView({ inline: 'start', behavior: 'smooth' }); });
